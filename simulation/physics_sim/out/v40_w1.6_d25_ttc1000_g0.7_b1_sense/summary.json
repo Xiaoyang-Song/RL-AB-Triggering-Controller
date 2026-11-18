@@ -1,0 +1,75 @@
+{
+  "scenario": {
+    "velocityv": 40.0,
+    "velocitww": 1.6,
+    "actor_distance": 25.0,
+    "bus_offset": 4.0,
+    "ped_lateral": 4.2,
+    "bus_lateral": 3.2,
+    "ped_start_delay": 0.0,
+    "ttc_threshold": 1000.0,
+    "gforce": 0.7,
+    "brake_delay_ms": 0.0,
+    "brake_flag": 1,
+    "corridor_gate": false,
+    "sensing": true,
+    "cam1_vis_threshold": 0.25,
+    "use_cam4": true,
+    "cam4_vis_threshold": 0.7,
+    "perception_delay_ms": 0.0,
+    "n_rays": 9,
+    "ped_stop_margin": 0.5,
+    "sim_time": 6.0,
+    "dt": 0.001,
+    "ego": {
+      "length": 5.2,
+      "width": 2.0,
+      "camera_x": 0.6
+    },
+    "ped": {
+      "radius": 0.25
+    },
+    "bus": {
+      "length": 5.2,
+      "width": 2.6
+    }
+  },
+  "simulation": {
+    "collision": true,
+    "t_hit": 2.6959996992731963,
+    "impact_speed_ms": 0.7572976054958382,
+    "impact_speed_kmh": 2.7262713797850178,
+    "rel_speed_ms": 1.7701693883043312,
+    "normal_closing_speed_ms": 0.7572976054958382,
+    "contact_face": "front",
+    "contact_point": [
+      24.75,
+      -0.11359951883697897
+    ],
+    "t_trigger": 1.1882359733936088,
+    "ttc_at_trigger_ms": 805.2640266063964,
+    "gap_at_trigger": 8.947378073404405,
+    "speed_at_trigger_kmh": 40.0,
+    "t_brake": 1.1882359733936088,
+    "t_first_visible": 1.1882359733936088,
+    "t_ttc_flag": 0.993500000000004,
+    "ego_stop_x": 22.19175765714921,
+    "t_ego_stop": 2.8062804048936765,
+    "min_clearance": 0.0007605013010247852
+  },
+  "prediction": {
+    "collision": true,
+    "t_trigger": 1.1882359733935202,
+    "t_brake": 1.1882359733935202,
+    "t_hit": 2.695999699271373,
+    "impact_speed_ms": 0.7572976055078957,
+    "impact_speed_kmh": 2.726271379828425,
+    "rel_speed_ms": 1.7701693883094898,
+    "normal_closing_speed_ms": 0.7572976055078957,
+    "contact_face": "front",
+    "gap_at_trigger": 8.94737807340533,
+    "speed_at_trigger_kmh": 40.0,
+    "t_ttc_flag": 0.9935,
+    "t_seen": 1.1882359733935202
+  }
+}

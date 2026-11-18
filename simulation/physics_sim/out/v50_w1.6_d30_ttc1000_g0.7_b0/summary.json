@@ -1,0 +1,66 @@
+{
+  "scenario": {
+    "velocityv": 50.0,
+    "velocitww": 1.6,
+    "actor_distance": 30.0,
+    "bus_offset": 4.0,
+    "ped_lateral": 4.2,
+    "bus_lateral": 3.2,
+    "ped_start_delay": 0.0,
+    "ttc_threshold": 1000.0,
+    "gforce": 0.7,
+    "brake_delay_ms": 0.0,
+    "brake_flag": 0,
+    "corridor_gate": false,
+    "ped_stop_margin": 0.5,
+    "sim_time": 6.0,
+    "dt": 0.001,
+    "ego": {
+      "length": 5.2,
+      "width": 2.0,
+      "camera_x": 0.6
+    },
+    "ped": {
+      "radius": 0.25
+    },
+    "bus": {
+      "length": 5.2,
+      "width": 2.6
+    }
+  },
+  "simulation": {
+    "collision": true,
+    "t_hit": 1.9555439318968904,
+    "impact_speed_ms": 13.88888888888889,
+    "impact_speed_kmh": 50.0,
+    "rel_speed_ms": 13.980745136361698,
+    "normal_closing_speed_ms": 13.770097500932009,
+    "contact_face": "corner",
+    "contact_point": [
+      29.760332387456003,
+      0.9999999999999997
+    ],
+    "t_trigger": null,
+    "ttc_at_trigger_ms": null,
+    "gap_at_trigger": null,
+    "speed_at_trigger_kmh": null,
+    "t_brake": null,
+    "t_first_visible": 1.276,
+    "ego_stop_x": 41.20585696645214,
+    "t_ego_stop": 3.978099471271996,
+    "min_clearance": 0.007493353624732357
+  },
+  "prediction": {
+    "collision": true,
+    "t_trigger": null,
+    "t_brake": null,
+    "t_hit": 1.9555439318968226,
+    "impact_speed_ms": 13.88888888888889,
+    "impact_speed_kmh": 50.0,
+    "rel_speed_ms": 13.980745136361698,
+    "normal_closing_speed_ms": 13.770097500932621,
+    "contact_face": "corner",
+    "gap_at_trigger": null,
+    "speed_at_trigger_kmh": null
+  }
+}

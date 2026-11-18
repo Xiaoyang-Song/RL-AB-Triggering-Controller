@@ -323,6 +323,29 @@ def make_plot(included, args):
     ax.text(args.eta, 101, f"injury risk threshold = {args.eta}", ha="center", va="bottom",
             fontsize=9.5, color="#666666")
 
+    # Sample-size annotations at sparse, evenly-spaced points (every 5th bin)
+    # along each smoothed line — effective n, i.e. the same rolling-window
+    # count the line and its band are actually computed from.
+    def annotate_sample_sizes(xs, smooth, eff_n, color, prefer_above, forced_offset, step=5):
+        for i in range(0, len(xs), step):
+            if np.isnan(smooth[i]) or eff_n[i] == 0:
+                continue
+            # Keep labels off the axis: force "above" (at a series-specific
+            # offset, so two forced-above labels at the same x don't stack
+            # on top of each other) whenever the line sits too close to y=0
+            # for a below-line label to clear it.
+            if prefer_above:
+                offset, va = 8, "bottom"
+            elif smooth[i] < 8:
+                offset, va = forced_offset, "bottom"
+            else:
+                offset, va = -13, "top"
+            ax.annotate(f"n={int(eff_n[i])}", (xs[i], smooth[i]), textcoords="offset points",
+                        xytext=(0, offset), ha="center", va=va, fontsize=7, color=color)
+
+    annotate_sample_sizes(xs, type1_smooth, type1_eff_n, COLOR_TYPE1_SMOOTH, prefer_above=True, forced_offset=8)
+    annotate_sample_sizes(xs, type2_smooth, type2_eff_n, COLOR_TYPE2_SMOOTH, prefer_above=False, forced_offset=22)
+
     # Flag the most prominent peak that's actually backed by few samples —
     # a concrete example to anchor the general "wide band = unreliable" note.
     def flag_unreliable_peak(xs, smooth, eff_n, lo_band, hi_band, color, va_offset):

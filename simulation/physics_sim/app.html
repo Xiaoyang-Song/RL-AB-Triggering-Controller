@@ -1,0 +1,1058 @@
+<title>Physics-based Occluded Crossing Simulation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: test-track console. Scene canvas spans the top, controls sit in a right rail,
+   readouts + traces + sweep stack below. Asphalt neutrals, safety-amber accent. */
+:root {
+  --bg: #eef0f2;
+  --panel: #ffffff;
+  --ink: #15191e;
+  --muted: #5d6670;
+  --line: #d5dae0;
+  --accent: #c98a00;
+  --accent-soft: #fbefd2;
+  --ego: #2f6fde;
+  --ped: #e0453a;
+  --good: #1f9d63;
+  --bad: #d23a2f;
+  --trig: #7b5cf0;
+  --vis: #1f9d63;
+  --plot-grid: #e4e8ec;
+  --f-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161b; --panel: #1a2027; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
+    --accent: #f2b418; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
+    --good: #3ecf8e; --bad: #ff5c50; --trig: #a48bff; --vis: #3ecf8e; --plot-grid: #262e37;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161b; --panel: #1a2027; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
+  --accent: #f2b418; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
+  --good: #3ecf8e; --bad: #ff5c50; --trig: #a48bff; --vis: #3ecf8e; --plot-grid: #262e37;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-family: var(--f-display); font-weight: 700; font-size: 34px; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+h1 span { color: var(--accent); }
+.sub { color: var(--muted); max-width: 72ch; line-height: 1.45; margin: 4px 0 0; }
+h2 { font-family: var(--f-display); font-weight: 600; font-size: 19px; letter-spacing: .04em; text-transform: uppercase; margin: 0; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 960px) { .top { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.leftcol { display: grid; gap: 16px; min-width: 0; }
+.scene-wrap, .zoom-wrap { padding: 0; overflow: hidden; }
+#zoom { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; max-width: 100%; background: #2b3036; }
+#scene { display: block; width: 100%; height: auto; aspect-ratio: 16 / 6.6; max-width: 100%; background: #2b3036; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.transport input[type=range] { flex: 1 1 220px; min-width: 0; }
+button, select {
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 12px; cursor: pointer;
+}
+button:hover, select:hover { border-color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #1b1400; font-weight: 600; min-width: 84px; }
+.tclock { min-width: 92px; text-align: right; }
+
+.controls { display: grid; gap: 12px; }
+.ctrl { display: grid; gap: 4px; }
+.ctrl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ctrl output { font-family: var(--f-mono); font-size: 13px; color: var(--ink); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.group-title { font-family: var(--f-display); font-size: 15px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 4px; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.toggles label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details .controls { margin-top: 10px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets button { padding: 4px 9px; font-size: 12px; }
+
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg label { position: relative; text-align: center; padding: 7px 6px; cursor: pointer; font-weight: 500; font-size: 13px; color: var(--muted); }
+.seg label + label { border-left: 1px solid var(--line); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--accent); color: #1b1400; font-weight: 600; }
+.sense-box { display: grid; gap: 10px; padding: 10px; border-radius: 8px; background: var(--accent-soft); transition: opacity .2s; }
+.sense-box.off { opacity: .45; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
+
+.readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile { display: grid; gap: 6px; align-content: start; }
+.big { font-family: var(--f-display); font-weight: 700; font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; }
+.big small { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.detail { font-family: var(--f-mono); font-size: 12px; color: var(--muted); line-height: 1.55; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-display); font-weight: 700; letter-spacing: .06em; font-size: 22px; padding: 2px 12px; border-radius: 999px; width: fit-content; }
+.pill.hit { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+.pill.clear { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.mode-chip { font-family: var(--f-mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); width: fit-content; }
+
+.traces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .traces { grid-template-columns: minmax(0, 1fr); } }
+.traces canvas { width: 100%; height: 170px; display: block; }
+
+.bottom { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 960px) { .bottom { grid-template-columns: minmax(0, 1fr); } }
+#sweep { width: 100%; aspect-ratio: 1.35; max-width: 100%; display: block; cursor: crosshair; }
+.sweep-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
+.model { line-height: 1.55; }
+.model p { margin: 0 0 10px; max-width: 68ch; }
+.eq { display: block; font-family: var(--f-mono); font-size: 12.5px; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 6px 0 12px; overflow-x: auto; white-space: pre; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.sw { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Physics-based <span>Occluded Crossing</span> Simulation</h1>
+      <p class="sub">The CARLA bus-occlusion scenario rebuilt from pure kinematics. The ego cruises, a pedestrian steps out from behind a parked bus, and AEB brakes at a fixed deceleration. You choose whether AEB fires on TTC alone, or only once the cameras can actually see the pedestrian past the bus. The same inputs always give the same collision outcome and impact speed.</p>
+    </div>
+  </header>
+
+  <section class="top">
+    <div class="leftcol">
+    <div class="panel scene-wrap">
+      <canvas id="scene" width="1600" height="660" aria-label="Top-down view of ego car, parked bus and crossing pedestrian"></canvas>
+      <div class="transport">
+        <button id="play" class="primary" type="button">Pause</button>
+        <button id="restart" type="button">Restart</button>
+        <input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Scrub time">
+        <span class="mono tclock" id="clock">0 ms</span>
+        <select id="rate" aria-label="Playback rate">
+          <option value="0.1">0.1×</option>
+          <option value="0.25">0.25×</option>
+          <option value="0.5" selected>0.5×</option>
+          <option value="1">1×</option>
+        </select>
+        <select id="view" aria-label="Camera">
+          <option value="fit" selected>Whole scene</option>
+          <option value="follow">Follow ego</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel zoom-wrap"><canvas id="zoom" aria-label="Close-up of the crossing"></canvas></div>
+    </div>
+
+    <aside class="panel controls" aria-label="Scenario parameters">
+      <div class="presets" id="presets"></div>
+
+      <div class="group-title">Trigger rule</div>
+      <div class="seg" role="radiogroup" aria-label="AEB trigger rule">
+        <label><input type="radio" name="mode" id="mode_ttc" value="ttc" checked>TTC only</label>
+        <label><input type="radio" name="mode" id="mode_sense" value="sense">TTC + sensing</label>
+      </div>
+      <div class="sense-box off" id="sensebox">
+        <p class="hint">With sensing on, the brake waits until TTC ≤ threshold <b>and</b> both cameras see the pedestrian past the bus at the same moment (windshield only, if the bumper camera is off). Each condition latches once met.</p>
+        <div class="ctrl"><div class="row"><span class="label">Windshield cam: visible ≥</span><output id="o_th1"></output></div>
+          <input id="th1" type="range" min="0.05" max="1" step="0.05" value="0.25"></div>
+        <div class="toggles"><label><input id="cam4" type="checkbox" checked> Bumper camera</label></div>
+        <div class="ctrl"><div class="row"><span class="label">Bumper cam: visible ≥</span><output id="o_th4"></output></div>
+          <input id="th4" type="range" min="0.05" max="1" step="0.05" value="0.7"></div>
+        <div class="ctrl"><div class="row"><span class="label">Perception delay after first sight</span><output id="o_pdl"></output></div>
+          <input id="pdl" type="range" min="0" max="500" step="10" value="0"></div>
+      </div>
+
+      <div class="group-title">Kinematics</div>
+      <div class="ctrl"><div class="row"><span class="label">Ego speed</span><output id="o_v"></output></div>
+        <input id="v" type="range" min="10" max="100" step="0.5" value="50"></div>
+      <div class="ctrl"><div class="row"><span class="label">Pedestrian speed</span><output id="o_w"></output></div>
+        <input id="w" type="range" min="0.5" max="4" step="0.05" value="1.6"></div>
+      <div class="ctrl"><div class="row"><span class="label">Actor distance (ped x − ego centre)</span><output id="o_d"></output></div>
+        <input id="d" type="range" min="8" max="60" step="0.25" value="30"></div>
+      <div class="ctrl"><div class="row"><span class="label">Bus offset behind ped</span><output id="o_bo"></output></div>
+        <input id="bo" type="range" min="2" max="9" step="0.1" value="4"></div>
+      <div class="ctrl"><div class="row"><span class="label">Ped start delay</span><output id="o_pd"></output></div>
+        <input id="pd" type="range" min="0" max="2" step="0.05" value="0"></div>
+
+      <div class="group-title">AEB</div>
+      <div class="ctrl"><div class="row"><span class="label">TTC threshold</span><output id="o_ttc"></output></div>
+        <input id="ttc" type="range" min="100" max="3000" step="10" value="1000"></div>
+      <div class="ctrl"><div class="row"><span class="label">Braking deceleration</span><output id="o_g"></output></div>
+        <input id="g" type="range" min="0.2" max="1.2" step="0.01" value="0.7"></div>
+      <div class="ctrl"><div class="row"><span class="label">Actuation delay</span><output id="o_bd"></output></div>
+        <input id="bd" type="range" min="0" max="600" step="10" value="0"></div>
+      <div class="toggles">
+        <label><input id="aeb" type="checkbox" checked> AEB enabled</label>
+        <label><input id="gate" type="checkbox"> Corridor gate (ref)</label>
+      </div>
+      <details>
+        <summary>Collider sizes</summary>
+        <div class="controls">
+          <div class="ctrl"><div class="row"><span class="label">Ego length × width</span><output id="o_ego"></output></div>
+            <input id="el" type="range" min="3.8" max="6" step="0.05" value="5.2" aria-label="Ego length">
+            <input id="ew" type="range" min="1.6" max="2.3" step="0.01" value="2.0" aria-label="Ego width"></div>
+          <div class="ctrl"><div class="row"><span class="label">Pedestrian radius</span><output id="o_pr"></output></div>
+            <input id="pr" type="range" min="0.15" max="0.4" step="0.01" value="0.25"></div>
+          <div class="ctrl"><div class="row"><span class="label">Bus length × width</span><output id="o_bus"></output></div>
+            <input id="bl" type="range" min="3" max="12" step="0.1" value="5.2" aria-label="Bus length">
+            <input id="bw" type="range" min="2" max="2.8" step="0.05" value="2.6" aria-label="Bus width"></div>
+        </div>
+      </details>
+    </aside>
+  </section>
+
+  <section class="readouts">
+    <div class="panel tile"><span class="label">Outcome</span><span id="r_out" class="pill clear">CLEAR</span><span class="detail" id="r_out_d"></span><span class="mode-chip" id="r_mode"></span></div>
+    <div class="panel tile"><span class="label">Impact speed (ego)</span><span class="big" id="r_imp">—</span><span class="detail" id="r_imp_d"></span></div>
+    <div class="panel tile"><span class="label">AEB brake command</span><span class="big" id="r_trig">—</span><span class="detail" id="r_trig_d"></span></div>
+    <div class="panel tile"><span class="label">Pedestrian first seen</span><span class="big" id="r_vis">—</span><span class="detail" id="r_vis_d"></span></div>
+  </section>
+
+  <section class="panel">
+    <div class="sweep-head">
+      <h2>Traces</h2>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--accent)"></i>TTC ≤ threshold</span>
+        <span><i class="sw" style="background:var(--vis)"></i>pedestrian seen</span>
+        <span><i class="sw" style="background:var(--trig)"></i>AEB brake</span>
+        <span><i class="sw" style="background:var(--bad)"></i>impact</span>
+      </div>
+    </div>
+    <div class="traces">
+      <canvas id="c_speed" aria-label="Ego speed over time"></canvas>
+      <canvas id="c_ttc" aria-label="TTC over time"></canvas>
+      <canvas id="c_vis" aria-label="Camera visibility over time"></canvas>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="panel">
+      <div class="sweep-head">
+        <h2>Impact-speed sweep</h2>
+        <span class="label">ego speed × actor distance, other inputs as set · click a cell to load it</span>
+      </div>
+      <canvas id="sweep" aria-label="Heatmap of impact speed"></canvas>
+    </div>
+    <div class="panel model">
+      <h2 style="margin-bottom:10px">Model</h2>
+      <p>Top-down frame: the ego centre starts at (0, 0) and drives along +x. The pedestrian starts at (actor distance, 4.2 m) and walks along −y. The bus centre sits at (actor distance − offset, 3.2 m). These offsets match the CARLA layout (ego y = 7.8, walker y = 12, bus y = 11).</p>
+      <span class="eq">gap_eff = (x_ped − x_ego) − (L_ego/2 + r_ped)
+TTC     = 1000 · gap_eff / max(v_ego, 0.1)        [ms]
+t_ttc   = first t with TTC ≤ threshold, gap_eff > 0
+t_brake = t_ttc                              TTC only
+        = max(t_ttc, t_seen + delay)         TTC + sensing
+x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
+      <p>Sensing is line of sight in the plane. The windshield camera sits 0.6 m ahead of the ego centre and the bumper camera at the front face. Each casts 9 rays across the pedestrian's width, and the bus blocks any ray that crosses it. The pedestrian counts as seen once both cameras reach their visible-fraction thresholds at the same moment. The CARLA script accepted either camera; this model requires both. The first-seen instant is located by bisection, so it is exact rather than rounded to a frame.</p>
+      <p>Colliders: the ego is a box, the pedestrian a circle and the bus a static occluder. First contact is the earliest time the circle-to-box signed distance reaches zero. Impact speed is the ego speed at that instant.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+"use strict";
+const G = 9.81;
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- physics ----
+function scenarioFromUI() {
+  return {
+    v0: +$("v").value / 3.6, vkmh: +$("v").value, vp: +$("w").value, ad: +$("d").value,
+    busOff: +$("bo").value, pedLat: 4.2, busLat: 3.2, pedDelay: +$("pd").value,
+    ttcThr: +$("ttc").value, gforce: +$("g").value, brakeDelay: +$("bd").value / 1000,
+    aeb: $("aeb").checked, gate: $("gate").checked,
+    sensing: $("mode_sense").checked, th1: +$("th1").value, cam4: $("cam4").checked,
+    th4: +$("th4").value, percDelay: +$("pdl").value / 1000,
+    egoL: +$("el").value, egoW: +$("ew").value, r: +$("pr").value,
+    busL: +$("bl").value, busW: +$("bw").value, camX: 0.6, nRays: 9, stopMargin: 0.5, T: 6.0,
+  };
+}
+const withOverrides = (sc, o) => Object.assign({}, sc, o, o.vkmh != null ? { v0: o.vkmh / 3.6 } : {});
+
+function sdBox(px, py, r, cx, cy, hx, hy) {
+  const dx = px - cx, dy = py - cy, qx = Math.abs(dx) - hx, qy = Math.abs(dy) - hy;
+  if (qx > 0 || qy > 0) {
+    const ox = Math.max(qx, 0), oy = Math.max(qy, 0), d = Math.hypot(ox, oy);
+    return [d - r, d > 0 ? Math.sign(dx) * ox / d : 0, d > 0 ? Math.sign(dy) * oy / d : 0];
+  }
+  return qx > qy ? [qx - r, Math.sign(dx), 0] : [qy - r, 0, Math.sign(dy)];
+}
+
+function segHitsBox(ax, ay, bx, by, cx, cy, hx, hy) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const P = [[-dx, ax - (cx - hx)], [dx, (cx + hx) - ax], [-dy, ay - (cy - hy)], [dy, (cy + hy) - ay]];
+  for (const [p, q] of P) {
+    if (p === 0) { if (q < 0) return false; }
+    else { const t = q / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t0 > t1) return false; }
+  }
+  return true;
+}
+
+function visFrom(sc, camx, px, py) {
+  const vx = px - camx, vy = py, L = Math.hypot(vx, vy), n = sc.nRays;
+  if (L < 1e-9 || vx <= 0) return 0;
+  const nx = -vy / L, ny = vx / L, bx = sc.ad - sc.busOff, by = sc.busLat;
+  let seen = 0;
+  for (let k = 0; k < n; k++) {
+    const s = sc.r * (2 * k / (n - 1) - 1);
+    if (!segHitsBox(camx, 0, px + s * nx, py + s * ny, bx, by, sc.busL / 2, sc.busW / 2)) seen++;
+  }
+  return seen / n;
+}
+const cam1X = (sc, ex) => ex + sc.camX;
+const cam4X = (sc, ex) => ex + sc.egoL / 2;
+function isSeen(sc, ex, px, py) {   // every enabled camera meets its threshold
+  if (visFrom(sc, cam1X(sc, ex), px, py) < sc.th1) return false;
+  return !sc.cam4 || visFrom(sc, cam4X(sc, ex), px, py) >= sc.th4;
+}
+
+function pedStopY(sc) { return -(sc.egoW / 2 + sc.r + sc.stopMargin); }
+
+// TTC flag time (pure kinematics, pre-brake constant speed)
+function ttcFlagTime(sc) {
+  if (!sc.aeb || sc.v0 <= 0.1) return null;
+  const gap0 = sc.ad - (sc.egoL / 2 + sc.r);
+  if (gap0 <= 0) return null;
+  const tStar = Math.max(0, gap0 / sc.v0 - sc.ttcThr / 1000), tGap0 = gap0 / sc.v0;
+  if (!sc.gate) return tStar < tGap0 ? tStar : null;
+  const band = sc.egoW / 2 + sc.r + 0.2;
+  const tps = sc.pedDelay, tpe = tps + (sc.pedLat - pedStopY(sc)) / sc.vp;
+  const cands = [tStar, ...[tps, tpe].filter((b) => b > tStar && b < tGap0)].sort((a, b) => a - b);
+  for (const t0 of cands) {
+    const tm = t0 + 1e-9;
+    const y = tm <= tps ? sc.pedLat : tm >= tpe ? pedStopY(sc) : sc.pedLat - sc.vp * (tm - tps);
+    const vy = tm <= tps || tm >= tpe ? 0 : -sc.vp;
+    if (Math.abs(y + vy * (gap0 - sc.v0 * t0) / sc.v0) <= band) return t0;
+  }
+  return null;
+}
+
+// first instant the pedestrian is seen on the no-brake trajectories (scan + bisection)
+function firstSeen(sc, kin, T, h) {
+  const seen = (t) => isSeen(sc, kin.ego(t)[0], sc.ad, kin.ped(t)[0]);
+  if (seen(0)) return 0;
+  if (sc.v0 > 0) T = Math.min(T, Math.max(0, (sc.ad - sc.camX) / sc.v0) + h);
+  const n = Math.floor(T / h + 1e-9);
+  let prev = 0;
+  for (let k = 1; k <= n + 1; k++) {
+    const t = Math.min(k * h, T);
+    if (seen(t)) {
+      let lo = prev, hi = t;
+      for (let i = 0; i < 80; i++) { const m = 0.5 * (lo + hi); if (seen(m)) hi = m; else lo = m; }
+      return hi;
+    }
+    prev = t;
+    if (t >= T) break;
+  }
+  return null;
+}
+
+// Closed-form trajectories. tb = brake onset (Infinity = never), tHit freezes the pedestrian.
+function makeKin(sc, tb, tHit) {
+  const a = sc.gforce * G, v0 = sc.v0;
+  const tes = tb + v0 / a;
+  const tps = sc.pedDelay, ystop = pedStopY(sc);
+  const tpe = sc.pedLat > ystop ? tps + (sc.pedLat - ystop) / sc.vp : tps;
+  const ego = (t) => {
+    if (t <= tb) return [v0 * t, v0, 0];
+    const xb = v0 * tb;
+    if (t >= tes) return [xb + v0 * v0 / (2 * a), 0, 0];
+    const s = t - tb;
+    return [xb + v0 * s - 0.5 * a * s * s, v0 - a * s, -a];
+  };
+  const pedFree = (t) => {
+    if (t <= tps) return [sc.pedLat, 0];
+    if (t >= tpe) return [ystop, 0];
+    return [sc.pedLat - sc.vp * (t - tps), -sc.vp];
+  };
+  const ped = (t) => (tHit != null && t > tHit ? [pedFree(tHit)[0], 0] : pedFree(t));
+  return { ego, ped, tes, tps, tpe };
+}
+
+function solve(sc, opts = {}) {
+  const T = sc.T, hl = sc.egoL / 2, hw = sc.egoW / 2, coarse = !!opts.coarse;
+  let tTtc = ttcFlagTime(sc);
+  if (tTtc != null && tTtc > T) tTtc = null;
+  let tSeen = null, tTrig = tTtc;
+  if (sc.sensing) {
+    tSeen = firstSeen(sc, makeKin(sc, Infinity, null), T, coarse ? 2e-3 : 1e-3);
+    if (tTtc != null) {
+      tTrig = tSeen == null ? null : Math.max(tTtc, tSeen + sc.percDelay);
+      if (tTrig != null && tTrig > T) tTrig = null;
+    }
+  }
+  const tb = tTrig == null ? Infinity : tTrig + sc.brakeDelay;
+  const kin = makeKin(sc, tb, null);
+  const clr = (t) => sdBox(sc.ad, kin.ped(t)[0], sc.r, kin.ego(t)[0], 0, hl, hw);
+  let tHit = null, minClr = Infinity;
+  const h = coarse ? 2e-3 : 1e-3;
+  if (clr(0)[0] <= 0) tHit = 0;
+  else {
+    let prev = 0;
+    for (let k = 1; k * h <= T + 1e-12; k++) {
+      const t = k * h, d = clr(t)[0];
+      if (d <= 0) {
+        let lo = prev, hi = t;
+        for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (clr(m)[0] > 0) lo = m; else hi = m; }
+        tHit = hi; break;
+      }
+      if (d < minClr) minClr = d;
+      prev = t;
+    }
+  }
+  if (tHit != null && tTrig != null && tHit < tTrig) tTrig = null;
+  if (tHit != null && tTtc != null && tHit < tTtc) tTtc = null;
+  const out = { sc, tTtc, tSeen, tTrig, tb: tTrig == null ? null : tb, tHit, minClr, collision: tHit != null };
+  if (tHit != null) {
+    const [ex, ev] = kin.ego(tHit), [py, pvy] = kin.ped(tHit);
+    const [, nx, ny] = sdBox(sc.ad, py, sc.r, ex, 0, hl, hw);
+    out.vImp = ev; out.vRel = Math.hypot(ev, -pvy); out.vNorm = ev * nx - pvy * ny;
+    out.face = Math.abs(nx) > 0.999 && Math.abs(ny) < 1e-3 ? (nx > 0 ? "front" : "rear")
+             : Math.abs(ny) > 0.999 && Math.abs(nx) < 1e-3 ? "side" : "corner";
+    out.contact = [sc.ad - nx * sc.r, py - ny * sc.r];
+    out.push = nx > 0.5;
+  }
+  if (coarse) return out;
+  // post-impact: ego brakes from the impact (if not braking yet), pedestrian stops
+  const tbPost = tHit != null ? Math.min(tb, tHit) : tb;
+  const kinA = makeKin(sc, tbPost, tHit);
+  out.kin = kinA;
+  out.tStop = isFinite(tbPost) ? tbPost + sc.v0 / (sc.gforce * G) : null;
+  out.tEnd = Math.min(T, Math.max(out.tStop != null ? out.tStop + 0.8 : 0, tHit != null ? tHit + 1.2 : 0,
+                                  (sc.ad + 10) / Math.max(sc.v0, 1)));
+  out.state = (t) => {
+    const [ex, ev] = kinA.ego(t), [py] = kinA.ped(t);
+    let px = sc.ad;
+    if (tHit != null && t > tHit && out.push) px = Math.max(px, ex + hl + sc.r);
+    return { ex, ev, px, py, braking: tbPost !== Infinity && t >= tbPost && ev > 0 };
+  };
+  // dense log for traces; in TTC-only mode "first seen" is read off this log (info only)
+  const N = Math.round(out.tEnd / 1e-3), log = { t: [], v: [], ttc: [], v1: [], v4: [] };
+  out.tVis = sc.sensing ? tSeen : null;
+  for (let k = 0; k <= N; k++) {
+    const t = k * 1e-3, s = out.state(t);
+    const gap = (s.px - s.ex) - (hl + sc.r);
+    if (!sc.sensing && out.tVis == null && isSeen(sc, s.ex, s.px, s.py)) out.tVis = t;
+    if (k % 5 === 0) {
+      log.t.push(t); log.v.push(s.ev * 3.6); log.ttc.push(1000 * gap / Math.max(s.ev, 0.1));
+      log.v1.push(100 * visFrom(sc, cam1X(sc, s.ex), s.px, s.py));
+      log.v4.push(sc.cam4 ? 100 * visFrom(sc, cam4X(sc, s.ex), s.px, s.py) : NaN);
+    }
+  }
+  out.log = log;
+  return out;
+}
+
+// ------------------------------------------------------------------ theme ----
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let TH = {};
+function readTheme() {
+  TH = { ink: css("--ink"), muted: css("--muted"), line: css("--line"), grid: css("--plot-grid"),
+         accent: css("--accent"), ego: css("--ego"), ped: css("--ped"), good: css("--good"),
+         bad: css("--bad"), trig: css("--trig"), vis: css("--vis"), panel: css("--panel"),
+         fDisp: css("--f-display"), fMono: css("--f-mono") };
+}
+
+function fitCanvas(cv) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), r = cv.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, W: r.width, H: r.height, dpr };
+}
+
+// ------------------------------------------------------------------ scene ----
+// The scene depicts a street, so it keeps fixed street colours in both themes.
+const ROAD = { grass: "#4f7a3f", grass2: "#5d8a4a", walk: "#b9b4ab", walkJoint: "#a39d93", curb: "#dcd8cf",
+               road: "#2e3237", lane: "#f1f1ee", center: "#f3c623" };
+
+let asphalt = null;
+function asphaltPattern(ctx) {
+  if (asphalt) return asphalt;
+  const c = document.createElement("canvas"); c.width = c.height = 96;
+  const g = c.getContext("2d"); g.fillStyle = ROAD.road; g.fillRect(0, 0, 96, 96);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    const l = 30 + rnd() * 40 | 0; g.fillStyle = `rgba(${l + 20},${l + 22},${l + 26},${0.25 + rnd() * 0.35})`;
+    g.fillRect(rnd() * 96, rnd() * 96, 1 + rnd() * 1.4, 1 + rnd() * 1.4);
+  }
+  asphalt = ctx.createPattern(c, "repeat");
+  return asphalt;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// Shadow cone the bus casts for a camera at (cx, 0)
+function shadowCone(ctx, V, sc, cx, fill) {
+  const bx = sc.ad - sc.busOff, by = sc.busLat, hx = sc.busL / 2, hy = sc.busW / 2;
+  const cs = [[bx - hx, by - hy], [bx + hx, by - hy], [bx + hx, by + hy], [bx - hx, by + hy]];
+  const ang = cs.map(([x, y]) => Math.atan2(y, x - cx));
+  let i0 = 0, i1 = 0;
+  ang.forEach((a, i) => { if (a < ang[i0]) i0 = i; if (a > ang[i1]) i1 = i; });
+  const far = 300;
+  ctx.fillStyle = fill; ctx.beginPath();
+  ctx.moveTo(V.X(cs[i0][0]), V.Y(cs[i0][1]));
+  ctx.lineTo(V.X(cx + Math.cos(ang[i0]) * far), V.Y(Math.sin(ang[i0]) * far));
+  ctx.lineTo(V.X(cx + Math.cos(ang[i1]) * far), V.Y(Math.sin(ang[i1]) * far));
+  ctx.lineTo(V.X(cs[i1][0]), V.Y(cs[i1][1])); ctx.closePath(); ctx.fill();
+}
+
+function drawRoad(ctx, V, sc) {
+  const roadTop = sc.busLat + sc.busW / 2 + 0.3, roadBot = -5.0, walkTop = roadTop + 3.2;
+  ctx.fillStyle = ROAD.grass; ctx.fillRect(0, 0, V.W, V.H);
+  // grass stripes
+  ctx.fillStyle = ROAD.grass2;
+  const x0 = Math.floor(V.xMin / 2) * 2;
+  for (let x = x0; x < V.xMax; x += 4) ctx.fillRect(V.X(x), V.Y(walkTop + 50), 2 * V.k, V.Y(walkTop) - V.Y(walkTop + 50));
+  for (let x = x0; x < V.xMax; x += 4) ctx.fillRect(V.X(x), V.Y(roadBot - 0.4), 2 * V.k, V.Y(-50) - V.Y(roadBot - 0.4));
+  // sidewalk + paving joints
+  ctx.fillStyle = ROAD.walk; ctx.fillRect(0, V.Y(walkTop), V.W, V.Y(roadTop) - V.Y(walkTop));
+  ctx.strokeStyle = ROAD.walkJoint; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = Math.floor(V.xMin); x < V.xMax; x += 1.6) { ctx.moveTo(V.X(x), V.Y(walkTop)); ctx.lineTo(V.X(x), V.Y(roadTop)); }
+  ctx.moveTo(0, V.Y(roadTop + 1.6)); ctx.lineTo(V.W, V.Y(roadTop + 1.6));
+  ctx.stroke();
+  // asphalt
+  ctx.save(); ctx.fillStyle = asphaltPattern(ctx);
+  ctx.fillRect(0, V.Y(roadTop), V.W, V.Y(roadBot) - V.Y(roadTop)); ctx.restore();
+  // curbs
+  ctx.fillStyle = ROAD.curb;
+  ctx.fillRect(0, V.Y(roadTop) - 0.18 * V.k, V.W, 0.18 * V.k);
+  ctx.fillRect(0, V.Y(roadBot), V.W, 0.18 * V.k);
+  // edge line, lane dashes, double centre line
+  ctx.strokeStyle = ROAD.lane; ctx.lineWidth = Math.max(1, 0.12 * V.k);
+  ctx.beginPath(); ctx.moveTo(0, V.Y(roadTop - 0.25)); ctx.lineTo(V.W, V.Y(roadTop - 0.25)); ctx.stroke();
+  ctx.setLineDash([3 * V.k, 3 * V.k]); ctx.lineDashOffset = -V.X(0);
+  ctx.beginPath(); ctx.moveTo(0, V.Y(1.75)); ctx.lineTo(V.W, V.Y(1.75)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = ROAD.center; ctx.lineWidth = Math.max(1, 0.1 * V.k);
+  for (const y of [-1.85, -2.05]) { ctx.beginPath(); ctx.moveTo(0, V.Y(y)); ctx.lineTo(V.W, V.Y(y)); ctx.stroke(); }
+  // street trees on the sidewalk
+  for (let x = Math.ceil(V.xMin / 12) * 12 + 5; x < V.xMax + 4; x += 12) {
+    if (Math.abs(x - sc.ad) < 2.5) continue;
+    tree(ctx, V.X(x), V.Y(walkTop - 0.9), 1.3 * V.k);
+  }
+  return { roadTop, roadBot };
+}
+
+function tree(ctx, cx, cy, R) {
+  ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.beginPath(); ctx.ellipse(cx + R * 0.25, cy + R * 0.3, R, R * 0.9, 0, 0, 7); ctx.fill();
+  const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
+  g.addColorStop(0, "#8fcf63"); g.addColorStop(0.6, "#4f9a3a"); g.addColorStop(1, "#2f6b25");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 2, rr = R * (0.86 + 0.14 * Math.cos(i * 2.7)); ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+  ctx.fill();
+}
+
+function drawBus(ctx, V, sc) {
+  const bx = sc.ad - sc.busOff, by = sc.busLat, L = sc.busL * V.k, Wd = sc.busW * V.k;
+  const x = V.X(bx - sc.busL / 2), y = V.Y(by + sc.busW / 2), k = V.k;
+  // ground shadow
+  ctx.fillStyle = "rgba(0,0,0,0.35)"; roundRect(ctx, x + 0.25 * k, y + 0.3 * k, L, Wd, 0.35 * k); ctx.fill();
+  // wheels peeking out
+  ctx.fillStyle = "#15171a";
+  for (const fx of [0.18, 0.78]) for (const sy of [-0.06, 0.94]) roundRect(ctx, x + fx * L, y + sy * Wd, 0.95 * k, 0.12 * Wd + 0.1 * k, 0.1 * k), ctx.fill();
+  // body
+  const g = ctx.createLinearGradient(0, y, 0, y + Wd);
+  g.addColorStop(0, "#d99a00"); g.addColorStop(0.18, "#ffc531"); g.addColorStop(0.5, "#ffd658"); g.addColorStop(0.82, "#ffc531"); g.addColorStop(1, "#c98a00");
+  roundRect(ctx, x, y, L, Wd, 0.35 * k); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 1.4; ctx.strokeStyle = "#7a5200"; ctx.stroke();
+  // black side stripes
+  ctx.fillStyle = "rgba(20,20,20,0.75)";
+  ctx.fillRect(x + 0.3 * k, y + 0.08 * Wd, L - 0.9 * k, 0.05 * Wd);
+  ctx.fillRect(x + 0.3 * k, y + 0.87 * Wd, L - 0.9 * k, 0.05 * Wd);
+  // windshield at the front (+x end) and rear window
+  const wg = ctx.createLinearGradient(x + L - 0.7 * k, 0, x + L, 0);
+  wg.addColorStop(0, "#0e2233"); wg.addColorStop(1, "#3e6a8a");
+  roundRect(ctx, x + L - 0.55 * k, y + 0.12 * Wd, 0.45 * k, 0.76 * Wd, 0.12 * k); ctx.fillStyle = wg; ctx.fill();
+  roundRect(ctx, x + 0.12 * k, y + 0.2 * Wd, 0.22 * k, 0.6 * Wd, 0.08 * k); ctx.fillStyle = "#16293a"; ctx.fill();
+  // roof AC units + hatches
+  const acW = Math.min(1.6, sc.busL * 0.28) * k;
+  for (const fx of [0.28, 0.58]) {
+    const ax = x + fx * L, ay = y + 0.28 * Wd;
+    roundRect(ctx, ax, ay, acW, 0.44 * Wd, 0.12 * k); ctx.fillStyle = "#e9ecef"; ctx.fill();
+    ctx.strokeStyle = "#9aa3ab"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath();
+    for (let i = 1; i < 5; i++) { ctx.moveTo(ax + i * acW / 5, ay + 0.06 * Wd); ctx.lineTo(ax + i * acW / 5, ay + 0.38 * Wd); }
+    ctx.stroke();
+  }
+  roundRect(ctx, x + 0.12 * L, y + 0.36 * Wd, 0.5 * k, 0.28 * Wd, 0.05 * k); ctx.fillStyle = "rgba(60,60,60,0.35)"; ctx.fill();
+  // mirrors
+  ctx.fillStyle = "#1b1b1b";
+  ctx.beginPath(); ctx.ellipse(x + L - 0.2 * k, y - 0.12 * k, 0.16 * k, 0.09 * k, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + L - 0.2 * k, y + Wd + 0.12 * k, 0.16 * k, 0.09 * k, 0, 0, 7); ctx.fill();
+  if (k > 14) {
+    ctx.fillStyle = "rgba(90,60,0,0.85)"; ctx.font = `700 ${Math.min(0.5 * k, 18)}px ${TH.fDisp}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("CITY BUS", x + L * 0.5, y + Wd * 0.5 + 0.02 * k);
+  }
+}
+
+function drawCar(ctx, V, sc, s) {
+  const k = V.k, hl = sc.egoL / 2, hw = sc.egoW / 2;
+  const x = V.X(s.ex - hl), y = V.Y(hw), L = sc.egoL * k, Wd = sc.egoW * k;
+  // headlight beams
+  const fx = V.X(s.ex + hl);
+  for (const sy of [hw - 0.35, -hw + 0.35]) {
+    const g = ctx.createRadialGradient(fx, V.Y(sy), 0, fx, V.Y(sy), 9 * k);
+    g.addColorStop(0, "rgba(255,246,200,0.35)"); g.addColorStop(1, "rgba(255,246,200,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(fx, V.Y(sy));
+    ctx.lineTo(fx + 9 * k, V.Y(sy + 1.6)); ctx.lineTo(fx + 9 * k, V.Y(sy - 1.6)); ctx.closePath(); ctx.fill();
+  }
+  // brake glow behind
+  if (s.braking) {
+    const rx = V.X(s.ex - hl), g = ctx.createRadialGradient(rx, V.Y(0), 0, rx, V.Y(0), 2.4 * k);
+    g.addColorStop(0, "rgba(255,40,40,0.55)"); g.addColorStop(1, "rgba(255,40,40,0)");
+    ctx.fillStyle = g; ctx.fillRect(rx - 2.4 * k, V.Y(0) - 2.4 * k, 2.4 * k, 4.8 * k);
+  }
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,0.4)"; roundRect(ctx, x + 0.2 * k, y + 0.25 * k, L, Wd, 0.5 * k); ctx.fill();
+  // tyres
+  ctx.fillStyle = "#121315";
+  for (const wx of [0.17, 0.72]) for (const sy of [-0.05, 0.89]) { roundRect(ctx, x + wx * L, y + sy * Wd, 0.72 * k, 0.16 * Wd, 0.08 * k); ctx.fill(); }
+  // body with cross gradient
+  const g = ctx.createLinearGradient(0, y, 0, y + Wd);
+  g.addColorStop(0, "#0d3c9e"); g.addColorStop(0.22, "#2a6dff"); g.addColorStop(0.5, "#5b95ff");
+  g.addColorStop(0.78, "#2a6dff"); g.addColorStop(1, "#0d3c9e");
+  roundRect(ctx, x, y, L, Wd, 0.55 * k); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = "#08245e"; ctx.lineWidth = 1.3; ctx.stroke();
+  // hood creases
+  ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + L - 0.25 * k, y + 0.3 * Wd); ctx.lineTo(x + L - 1.25 * k, y + 0.34 * Wd);
+  ctx.moveTo(x + L - 0.25 * k, y + 0.7 * Wd); ctx.lineTo(x + L - 1.25 * k, y + 0.66 * Wd);
+  ctx.stroke();
+  // windshield (trapezoid)
+  const glass = (x1, x2, inset1, inset2) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y + inset1 * Wd); ctx.lineTo(x2, y + inset2 * Wd);
+    ctx.lineTo(x2, y + (1 - inset2) * Wd); ctx.lineTo(x1, y + (1 - inset1) * Wd); ctx.closePath();
+  };
+  const wg = ctx.createLinearGradient(x + L - 2.0 * k, 0, x + L - 1.25 * k, 0);
+  wg.addColorStop(0, "#0a1626"); wg.addColorStop(0.7, "#20405f"); wg.addColorStop(1, "#5f88aa");
+  glass(x + L - 2.05 * k, x + L - 1.3 * k, 0.12, 0.06); ctx.fillStyle = wg; ctx.fill();
+  // roof
+  roundRect(ctx, x + L - 3.6 * k, y + 0.14 * Wd, 1.55 * k, 0.72 * Wd, 0.25 * k);
+  const rg = ctx.createLinearGradient(0, y, 0, y + Wd);
+  rg.addColorStop(0, "#1a4fc4"); rg.addColorStop(0.5, "#4a86ff"); rg.addColorStop(1, "#1a4fc4");
+  ctx.fillStyle = rg; ctx.fill();
+  // rear window
+  glass(x + 0.45 * k, x + L - 3.6 * k, 0.16, 0.12);
+  ctx.save(); ctx.clip(); ctx.fillStyle = "#0c1a2b"; ctx.fillRect(x + 0.45 * k, y, Math.max(0, L - 4.05 * k), Wd); ctx.restore();
+  // side windows
+  ctx.fillStyle = "rgba(10,22,38,0.85)";
+  ctx.fillRect(x + L - 3.5 * k, y + 0.04 * Wd, 1.45 * k, 0.07 * Wd);
+  ctx.fillRect(x + L - 3.5 * k, y + 0.89 * Wd, 1.45 * k, 0.07 * Wd);
+  // gloss streak
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  roundRect(ctx, x + 0.6 * k, y + 0.42 * Wd, L - 1.2 * k, 0.05 * Wd, 0.03 * Wd); ctx.fill();
+  // mirrors
+  ctx.fillStyle = "#0b2c74";
+  ctx.beginPath(); ctx.ellipse(x + L - 1.95 * k, y - 0.08 * k, 0.16 * k, 0.1 * k, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + L - 1.95 * k, y + Wd + 0.08 * k, 0.16 * k, 0.1 * k, 0, 0, 7); ctx.fill();
+  // headlights
+  ctx.fillStyle = "#fffbe6";
+  roundRect(ctx, x + L - 0.2 * k, y + 0.08 * Wd, 0.16 * k, 0.2 * Wd, 0.05 * k); ctx.fill();
+  roundRect(ctx, x + L - 0.2 * k, y + 0.72 * Wd, 0.16 * k, 0.2 * Wd, 0.05 * k); ctx.fill();
+  // tail lights
+  ctx.fillStyle = s.braking ? "#ff2a2a" : "#6e1010";
+  if (s.braking) { ctx.shadowColor = "#ff2a2a"; ctx.shadowBlur = 16; }
+  roundRect(ctx, x + 0.02 * k, y + 0.06 * Wd, 0.14 * k, 0.24 * Wd, 0.05 * k); ctx.fill();
+  roundRect(ctx, x + 0.02 * k, y + 0.7 * Wd, 0.14 * k, 0.24 * Wd, 0.05 * k); ctx.fill();
+  ctx.shadowBlur = 0;
+  // camera markers
+  const cam = (cx, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(V.X(cx), V.Y(0), Math.max(2.5, 0.13 * k), 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); };
+  cam(cam1X(sc, s.ex), "#22d3ee");
+  if (sc.cam4) cam(cam4X(sc, s.ex), "#f472b6");
+}
+
+function drawPed(ctx, V, sc, s, t, hit) {
+  const k = V.k, r = sc.r * k, cx = V.X(s.px), cy = V.Y(s.py);
+  const walked = sc.pedLat - s.py, phase = hit ? 0 : Math.sin(walked / 0.75 * Math.PI);
+  ctx.save(); ctx.translate(cx, cy);
+  if (hit) ctx.rotate(0.6);
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.ellipse(0.12 * r, 0.25 * r, r * 1.05, r * 0.75, 0, 0, 7); ctx.fill();
+  // legs (stride along walking direction = screen down)
+  ctx.fillStyle = "#1f2a44";
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(sgn * 0.38 * r, sgn * phase * 0.75 * r, 0.22 * r, 0.42 * r, 0, 0, 7); ctx.fill();
+  }
+  // arms swing opposite to legs
+  ctx.fillStyle = "#ff5a2b";
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(sgn * 1.02 * r, -sgn * phase * 0.55 * r, 0.2 * r, 0.42 * r, 0, 0, 7); ctx.fill();
+  }
+  // torso / shoulders (hi-vis jacket)
+  const g = ctx.createLinearGradient(-r, 0, r, 0);
+  g.addColorStop(0, "#d93b1e"); g.addColorStop(0.5, "#ff7a3d"); g.addColorStop(1, "#d93b1e");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.58, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#fff36b"; ctx.lineWidth = Math.max(1, 0.12 * r);
+  ctx.beginPath(); ctx.moveTo(-0.85 * r, -0.12 * r); ctx.lineTo(0.85 * r, -0.12 * r); ctx.stroke();
+  // head + hair
+  ctx.fillStyle = "#f2c4a0"; ctx.beginPath(); ctx.arc(0, 0.05 * r, 0.42 * r, 0, 7); ctx.fill();
+  ctx.fillStyle = "#3b2416"; ctx.beginPath(); ctx.arc(0, -0.04 * r, 0.4 * r, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -0.12 * r, 0.38 * r, 0.24 * r, 0, 0, 7); ctx.fill();
+  ctx.restore();
+  // collider outline
+  ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+}
+
+function drawWorld(ctx, V, res, t, s, opt) {
+  const sc = res.sc, hl = sc.egoL / 2;
+  const { roadTop, roadBot } = drawRoad(ctx, V, sc);
+  // blind zones from the active cameras
+  shadowCone(ctx, V, sc, cam1X(sc, s.ex), "rgba(4,8,14,0.34)");
+  if (sc.cam4) shadowCone(ctx, V, sc, cam4X(sc, s.ex), "rgba(4,8,14,0.16)");
+  drawBus(ctx, V, sc);
+  // event markers: ego front position at TTC <= threshold, first seen, AEB brake command
+  const evs = [];
+  const addEv = (te, label, col) => {
+    if (te == null || t < te) return;
+    const same = evs.find((e) => Math.abs(e.t - te) < 1e-6);
+    if (same) { same.label += " · " + label; return; }
+    evs.push({ t: te, label, col });
+  };
+  addEv(res.tTtc, `TTC ≤ ${sc.ttcThr} ms`, "#f2b418");
+  addEv(res.tVis, sc.cam4 ? "SEEN (both cams)" : "SEEN", "#3ef0a0");
+  addEv(res.tTrig, "AEB BRAKE", "#c4b0ff");
+  evs.sort((a, b) => a.t - b.t).forEach((e, i) => {
+    const xf = V.X(res.kin.ego(e.t)[0] + hl);
+    ctx.strokeStyle = e.col; ctx.setLineDash([6, 5]); ctx.lineWidth = 1.6; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.moveTo(xf, V.Y(roadTop)); ctx.lineTo(xf, V.Y(roadBot)); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (opt.labels) {
+      const txt = `${e.label} @ ${(e.t * 1000).toFixed(0)} ms`;
+      ctx.font = `600 11.5px ${TH.fMono}`;
+      const tw = ctx.measureText(txt).width, ly = V.Y(roadBot) - 16 - i * 24;
+      const lx = Math.min(xf + 4, V.W - tw - 20);
+      ctx.fillStyle = "rgba(10,12,15,0.8)"; roundRect(ctx, lx, ly - 10, tw + 14, 20, 5); ctx.fill();
+      ctx.fillStyle = e.col; ctx.fillRect(lx, ly - 10, 3, 20);
+      ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(txt, lx + 9, ly);
+    }
+  });
+  // sightlines
+  const f1 = visFrom(sc, cam1X(sc, s.ex), s.px, s.py), f4 = sc.cam4 ? visFrom(sc, cam4X(sc, s.ex), s.px, s.py) : 0;
+  const ray = (cx, ok, dash) => {
+    ctx.strokeStyle = ok ? "#3ef0a0" : "#ff6a5c"; ctx.lineWidth = 1.6; ctx.setLineDash(dash);
+    ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.moveTo(V.X(cx), V.Y(0)); ctx.lineTo(V.X(s.px), V.Y(s.py)); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.setLineDash([]);
+  };
+  ray(cam1X(sc, s.ex), f1 >= sc.th1, []);
+  if (sc.cam4) ray(cam4X(sc, s.ex), f4 >= sc.th4, [5, 4]);
+  drawCar(ctx, V, sc, s);
+  const hit = res.collision && t >= res.tHit;
+  drawPed(ctx, V, sc, s, t, hit);
+  if (hit) {
+    const [cx, cy] = res.contact, R = Math.max(14, 1.0 * V.k);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? R * 0.45 : R; ctx.lineTo(V.X(cx) + rr * Math.cos(a), V.Y(cy) + rr * Math.sin(a)); }
+    ctx.closePath(); ctx.fillStyle = "rgba(255,225,77,0.9)"; ctx.fill(); ctx.strokeStyle = "#ff2d2d"; ctx.lineWidth = 2; ctx.stroke();
+  }
+  return { f1, f4 };
+}
+
+function makeView(W, H, xMin, xMax, yTop, yBot, ox0 = 0, oy0 = 0) {
+  const k = Math.min(W / (xMax - xMin), H / (yTop - yBot));
+  const ox = ox0 + (W - k * (xMax - xMin)) / 2, oy = oy0 + (H - k * (yTop - yBot)) / 2;
+  return { k, W: ox0 + W, H: oy0 + H, xMin, xMax, X: (x) => ox + (x - xMin) * k, Y: (y) => oy + (yTop - y) * k };
+}
+
+function drawScene(res, t) {
+  const cv = $("scene"), { ctx, W, H } = fitCanvas(cv), sc = res.sc;
+  const s = res.state(t), hl = sc.egoL / 2;
+  const yTop = sc.pedLat + 3.6, yBot = -6.0;
+  let xMin, xMax;
+  if ($("view").value === "follow") {
+    const span = (yTop - yBot) * W / H; xMin = s.ex - span * 0.3; xMax = xMin + span;
+  } else {
+    xMin = -hl - 3; xMax = Math.max(sc.ad + 6, res.kin.ego(res.tEnd)[0] + hl + 3);
+  }
+  const V = makeView(W, H, xMin, xMax, yTop, yBot);
+  const { f1, f4 } = drawWorld(ctx, V, res, t, s, { labels: true });
+
+
+  // HUD
+  const gap = (s.px - s.ex) - (hl + sc.r), ttc = 1000 * gap / Math.max(s.ev, 0.1);
+  const seenNow = res.tVis != null && t >= res.tVis;
+  const status = res.collision && t >= res.tHit ? `IMPACT ${(res.vImp * 3.6).toFixed(2)} km/h`
+               : s.braking ? "AEB BRAKING"
+               : sc.sensing && res.tTtc != null && t >= res.tTtc ? "TTC LOW · WAITING FOR SIGHT"
+               : s.ev === 0 ? "STOPPED" : "CRUISING";
+  const lines = [
+    `t        ${(t * 1000).toFixed(0).padStart(6)} ms`,
+    `v_ego    ${(s.ev * 3.6).toFixed(2).padStart(6)} km/h`,
+    `TTC      ${gap > 0 ? ttc.toFixed(0).padStart(6) : "     —"} ms`,
+    `windsh.  ${(f1 * 100).toFixed(0).padStart(5)} %`,
+    sc.cam4 ? `bumper   ${(f4 * 100).toFixed(0).padStart(5)} %` : `bumper       off`,
+    `ped seen ${seenNow ? "   yes" : "    no"}`,
+  ];
+  ctx.font = `500 12.5px ${TH.fMono}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  const bw = 214, bh = 18 * lines.length + 36;
+  roundRect(ctx, 10, 10, bw, bh, 8); ctx.fillStyle = "rgba(10,12,15,0.8)"; ctx.fill();
+  ctx.fillStyle = "#e8ecf0"; lines.forEach((l, i) => ctx.fillText(l, 20, 20 + 18 * i));
+  ctx.font = `700 15px ${TH.fDisp}`;
+  ctx.fillStyle = status.startsWith("IMPACT") ? "#ff6a5c" : status === "AEB BRAKING" ? "#f2b418" : status.startsWith("TTC LOW") ? "#ffb070" : "#9fe3c1";
+  ctx.fillText(status, 20, 22 + 18 * lines.length);
+  // camera legend
+  ctx.font = `500 11px ${TH.fMono}`; ctx.textBaseline = "middle";
+  const ly = H - 16;
+  const dot = (x, col, txt) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, ly, 4, 0, 7); ctx.fill(); ctx.fillStyle = "#e8ecf0"; ctx.fillText(txt, x + 8, ly); };
+  ctx.fillStyle = "rgba(10,12,15,0.7)"; roundRect(ctx, 10, ly - 11, sc.cam4 ? 262 : 140, 22, 6); ctx.fill();
+  dot(20, "#22d3ee", "windshield cam");
+  if (sc.cam4) dot(146, "#f472b6", "bumper cam (dashed)");
+  return V.k;
+}
+
+// close-up of the crossing, drawn in its own panel
+function zoomWindow(sc, aspect) {
+  const yTop = sc.pedLat + 1.4, yBot = -2.8, w = (yTop - yBot) * aspect;
+  const x0 = sc.ad - w * 0.62;
+  return { x0, x1: x0 + w, y0: yTop, y1: yBot };
+}
+function drawZoom(res, t, kMain) {
+  const cv = $("zoom"), { ctx, W, H } = fitCanvas(cv), sc = res.sc;
+  const Z = zoomWindow(sc, W / H);
+  const V = makeView(W, H, Z.x0, Z.x1, Z.y0, Z.y1);
+  drawWorld(ctx, V, res, t, res.state(t), { labels: false });
+  const txt = `CLOSE-UP ×${(V.k / kMain).toFixed(1)} · crossing`;
+  ctx.font = `600 11.5px ${TH.fMono}`;
+  ctx.fillStyle = "rgba(10,12,15,0.75)"; roundRect(ctx, 10, 10, ctx.measureText(txt).width + 18, 22, 6); ctx.fill();
+  ctx.fillStyle = "#e8ecf0"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(txt, 19, 21);
+}
+
+// ----------------------------------------------------------------- traces ----
+function niceTicks(lo, hi, n = 4) {
+  const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+function drawTrace(cv, res, t, series, title, yLo, yHi, refs) {
+  const { ctx, W, H } = fitCanvas(cv), L = res.log;
+  const m = { l: 46, r: 10, t: 22, b: 26 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b, t1 = res.tEnd;
+  const X = (x) => m.l + x / t1 * pw, Y = (y) => m.t + (1 - (Math.min(Math.max(y, yLo), yHi) - yLo) / (yHi - yLo)) * ph;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = `600 13px ${TH.fDisp}`; ctx.fillStyle = TH.ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(title, m.l, 14);
+  ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted; ctx.strokeStyle = TH.grid; ctx.lineWidth = 1;
+  for (const v of niceTicks(yLo, yHi)) {
+    ctx.beginPath(); ctx.moveTo(m.l, Y(v)); ctx.lineTo(W - m.r, Y(v)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(v, m.l - 6, Y(v));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of niceTicks(0, t1, 5)) ctx.fillText(v + " s", X(v), H - m.b + 6);
+  for (const ref of refs || []) {
+    ctx.strokeStyle = ref.col || TH.muted; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(m.l, Y(ref.y)); ctx.lineTo(W - m.r, Y(ref.y)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const vline = (tt, col, dash) => { if (tt == null || tt > t1) return; ctx.strokeStyle = col; ctx.setLineDash(dash); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(tt), m.t); ctx.lineTo(X(tt), H - m.b); ctx.stroke(); ctx.setLineDash([]); };
+  vline(res.tTtc, TH.accent, [2, 3]); vline(res.tVis, TH.vis, [2, 3]); vline(res.tTrig, TH.trig, [6, 4]);
+  if (res.collision) vline(res.tHit, TH.bad, []);
+  series.forEach(({ key, col, fill, dash }) => {
+    const ys = L[key]; if (!ys || ys.every((v) => Number.isNaN(v))) return;
+    ctx.beginPath(); L.t.forEach((x, i) => (i ? ctx.lineTo(X(x), Y(ys[i])) : ctx.moveTo(X(x), Y(ys[i]))));
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+    if (fill) { ctx.lineTo(X(L.t[L.t.length - 1]), Y(yLo)); ctx.lineTo(X(0), Y(yLo)); ctx.closePath(); ctx.globalAlpha = 0.1; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1; }
+  });
+  const i = Math.min(L.t.length - 1, Math.round(t / 5e-3));
+  ctx.strokeStyle = TH.ink; ctx.globalAlpha = 0.5; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(t), m.t); ctx.lineTo(X(t), H - m.b); ctx.stroke(); ctx.globalAlpha = 1;
+  series.forEach(({ key, col }) => { const v = L[key][i]; if (!Number.isNaN(v)) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(L.t[i]), Y(v), 3.5, 0, 7); ctx.fill(); } });
+}
+
+// ------------------------------------------------------------------ sweep ----
+const SW = { vs: [], ds: [], grid: null, vmax: 1 };
+function computeSweep(sc) {
+  SW.vs = []; SW.ds = [];
+  for (let v = 20; v <= 90.001; v += 2.5) SW.vs.push(v);
+  for (let d = 10; d <= 60.001; d += 2) SW.ds.push(d);
+  SW.grid = SW.ds.map((d) => SW.vs.map((v) => {
+    const r = solve(withOverrides(sc, { vkmh: v, ad: d }), { coarse: true });
+    return r.collision ? r.vImp * 3.6 : null;
+  }));
+  SW.vmax = Math.max(10, ...SW.grid.flat().filter((x) => x != null));
+}
+function heat(u) {
+  const stops = [[255, 214, 120], [242, 140, 40], [214, 50, 40], [110, 15, 40]];
+  const x = Math.min(Math.max(u, 0), 1) * (stops.length - 1), i = Math.min(Math.floor(x), stops.length - 2), f = x - i;
+  return `rgb(${stops[i].map((a, j) => Math.round(a + (stops[i + 1][j] - a) * f))})`;
+}
+function drawSweep(sc) {
+  const cv = $("sweep"), { ctx, W, H } = fitCanvas(cv);
+  const m = { l: 46, r: 70, t: 10, b: 38 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const nx = SW.vs.length, ny = SW.ds.length, cw = pw / nx, ch = ph / ny;
+  ctx.clearRect(0, 0, W, H);
+  SW.grid.forEach((row, j) => row.forEach((val, i) => {
+    ctx.fillStyle = val == null ? TH.grid : heat(val / SW.vmax);
+    ctx.fillRect(m.l + i * cw, m.t + (ny - 1 - j) * ch, Math.ceil(cw) + 0.5, Math.ceil(ch) + 0.5);
+  }));
+  ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted;
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  SW.vs.forEach((v, i) => { if (v % 10 === 0) ctx.fillText(v, m.l + (i + 0.5) * cw, H - m.b + 5); });
+  ctx.fillText("ego speed [km/h]", m.l + pw / 2, H - 15);
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  SW.ds.forEach((d, j) => { if (d % 10 === 0) ctx.fillText(d, m.l - 6, m.t + (ny - 1 - j + 0.5) * ch); });
+  ctx.save(); ctx.translate(12, m.t + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("actor distance [m]", 0, 0); ctx.restore();
+  const ix = (sc.vkmh - 20) / 2.5, iy = (sc.ad - 10) / 2;
+  if (ix > -0.5 && ix < nx - 0.5 && iy > -0.5 && iy < ny - 0.5) {
+    const cx = m.l + (ix + 0.5) * cw, cy = m.t + (ny - 1 - iy + 0.5) * ch;
+    ctx.strokeStyle = TH.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, Math.min(cw, ch) * 0.55), 0, 7); ctx.stroke();
+  }
+  const bx = W - m.r + 16, bw = 12;
+  for (let k = 0; k < ph; k++) { ctx.fillStyle = heat(1 - k / ph); ctx.fillRect(bx, m.t + k, bw, 1.5); }
+  ctx.fillStyle = TH.muted; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  niceTicks(0, SW.vmax, 4).forEach((v) => ctx.fillText(v, bx + bw + 4, m.t + (1 - v / SW.vmax) * ph));
+  ctx.fillStyle = TH.grid; ctx.fillRect(bx, H - m.b + 8, bw, 10);
+  ctx.fillStyle = TH.muted; ctx.fillText("no hit", bx - 2, H - 12);
+  cv._geom = { m, cw, ch, nx, ny };
+}
+$("sweep").addEventListener("click", (e) => {
+  const g = $("sweep")._geom; if (!g) return;
+  const r = $("sweep").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const i = Math.floor((x - g.m.l) / g.cw), j = g.ny - 1 - Math.floor((y - g.m.t) / g.ch);
+  if (i < 0 || i >= g.nx || j < 0 || j >= g.ny) return;
+  $("v").value = SW.vs[i]; $("d").value = SW.ds[j]; recompute(false);
+});
+
+// --------------------------------------------------------------- readouts ----
+const ms = (t) => (t * 1000).toFixed(0);
+function updateReadouts(res) {
+  const sc = res.sc, out = $("r_out");
+  out.textContent = res.collision ? "COLLISION" : "CLEAR";
+  out.className = "pill " + (res.collision ? "hit" : "clear");
+  $("r_out_d").textContent = res.collision ? `${res.face} contact at t = ${(res.tHit * 1000).toFixed(1)} ms`
+                                           : `min clearance ${res.minClr.toFixed(3)} m`;
+  $("r_mode").textContent = !sc.aeb ? "AEB off" : sc.sensing ? "trigger: TTC + sensing" : "trigger: TTC only";
+  $("r_imp").innerHTML = res.collision ? `${(res.vImp * 3.6).toFixed(2)}<small>km/h</small>` : "—";
+  $("r_imp_d").innerHTML = res.collision
+    ? `${res.vImp.toFixed(3)} m/s ego<br>${res.vRel.toFixed(3)} m/s relative<br>${res.vNorm.toFixed(3)} m/s along normal`
+    : "no contact within 6 s";
+  $("r_trig").innerHTML = res.tTrig == null ? "—" : `${ms(res.tTrig)}<small>ms</small>`;
+  if (res.tTrig != null) {
+    const gap = sc.ad - (sc.egoL / 2 + sc.r) - sc.v0 * res.tTrig;
+    let d = `TTC then ${(1000 * gap / sc.v0).toFixed(0)} ms · gap ${gap.toFixed(2)} m`;
+    if (sc.sensing) {
+      const wait = res.tTrig - res.tTtc;
+      d += wait > 1e-6 ? `<br>waited ${ms(wait)} ms for sight after TTC ≤ ${sc.ttcThr}` : `<br>seen before TTC ≤ ${sc.ttcThr}, no wait`;
+    }
+    d += `<br>stop distance ${(sc.v0 ** 2 / (2 * sc.gforce * G)).toFixed(2)} m`;
+    $("r_trig_d").innerHTML = d;
+  } else {
+    $("r_trig_d").textContent = !sc.aeb ? "AEB disabled"
+      : sc.sensing && res.tTtc != null && res.tSeen == null ? "TTC low, but the pedestrian was never seen"
+      : res.collision ? "contact came before the brake command" : "TTC threshold never reached";
+  }
+  $("r_vis").innerHTML = res.tVis == null ? "—" : `${ms(res.tVis)}<small>ms</small>`;
+  const rule = `windshield ≥ ${Math.round(sc.th1 * 100)} %` + (sc.cam4 ? ` and bumper ≥ ${Math.round(sc.th4 * 100)} %` : "");
+  $("r_vis_d").innerHTML = res.tVis == null ? `never seen (${rule})`
+    : `${rule}<br>` + (sc.sensing ? "gates the AEB trigger" : "for context; AEB ignores it in this mode");
+}
+
+// ------------------------------------------------------------------- loop ----
+const outputs = {
+  v: (x) => `${(+x).toFixed(1)} km/h`, w: (x) => `${(+x).toFixed(2)} m/s`, d: (x) => `${(+x).toFixed(2)} m`,
+  bo: (x) => `${(+x).toFixed(1)} m`, pd: (x) => `${(+x).toFixed(2)} s`, ttc: (x) => `${x} ms`,
+  g: (x) => `${(+x).toFixed(2)} g · ${(x * G).toFixed(2)} m/s²`, bd: (x) => `${x} ms`, pr: (x) => `${(+x).toFixed(2)} m`,
+  th1: (x) => `${Math.round(x * 100)} %`, th4: (x) => `${Math.round(x * 100)} %`, pdl: (x) => `${x} ms`,
+};
+function syncOutputs() {
+  for (const [id, f] of Object.entries(outputs)) $("o_" + id).textContent = f($(id).value);
+  $("o_ego").textContent = `${(+$("el").value).toFixed(2)} × ${(+$("ew").value).toFixed(2)} m`;
+  $("o_bus").textContent = `${(+$("bl").value).toFixed(1)} × ${(+$("bw").value).toFixed(2)} m`;
+  $("sensebox").classList.toggle("off", !$("mode_sense").checked);
+  $("th4").disabled = !$("cam4").checked;
+}
+
+let RES = null, simT = 0, playing = true, last = null, sweepTimer = null;
+function recompute(restart = true) {
+  syncOutputs();
+  const sc = scenarioFromUI();
+  RES = solve(sc);
+  if (restart) simT = 0; else simT = Math.min(simT, RES.tEnd);
+  updateReadouts(RES);
+  clearTimeout(sweepTimer);
+  sweepTimer = setTimeout(() => { computeSweep(sc); drawSweep(sc); }, 120);
+  drawAll();
+}
+function drawAll() {
+  if (!RES) return;
+  const sc = RES.sc;
+  const kMain = drawScene(RES, simT);
+  drawZoom(RES, simT, kMain);
+  drawTrace($("c_speed"), RES, simT, [{ key: "v", col: TH.ego, fill: true }], "Ego speed [km/h]", 0, Math.max(10, sc.vkmh * 1.1));
+  drawTrace($("c_ttc"), RES, simT, [{ key: "ttc", col: TH.ego, fill: true }], "TTC [ms]", 0, Math.max(3000, sc.ttcThr * 1.5), [{ y: sc.ttcThr, col: TH.accent }]);
+  const refs = [{ y: sc.th1 * 100, col: "#22d3ee" }]; if (sc.cam4) refs.push({ y: sc.th4 * 100, col: "#f472b6" });
+  drawTrace($("c_vis"), RES, simT, [{ key: "v1", col: "#0ea5c6" }, { key: "v4", col: "#e0569f", dash: [5, 4] }],
+            "Visible fraction [%] · windshield / bumper", 0, 100, refs);
+  $("scrub").value = Math.round(simT / RES.tEnd * 1000);
+  $("clock").textContent = `${(simT * 1000).toFixed(0)} ms`;
+}
+function frame(ts) {
+  if (last == null) last = ts;
+  const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+  if (playing && RES) {
+    simT += dt * +$("rate").value;
+    if (simT > RES.tEnd) simT = 0;
+    drawAll();
+  }
+  requestAnimationFrame(frame);
+}
+
+const DEFAULTS = { v: 50, w: 1.6, d: 30, bo: 4, pd: 0, ttc: 1000, g: 0.7, bd: 0, aeb: true, gate: false,
+                   mode_ttc: true, mode_sense: false, th1: 0.25, cam4: true, th4: 0.7, pdl: 0 };
+const PRESETS = [
+  ["Default (TTC only)", {}],
+  ["Same, with sensing", { mode_ttc: false, mode_sense: true }],
+  ["No AEB", { aeb: false }],
+  ["Clears at 30 km/h", { v: 30 }],
+  ["Ped runs into side", { v: 45, w: 3.2, d: 22 }],
+  ["Late trigger 600 ms", { ttc: 600, v: 60, d: 40 }],
+];
+PRESETS.forEach(([name, o]) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = name;
+  b.addEventListener("click", () => {
+    const p = Object.assign({}, DEFAULTS, o);
+    for (const [k, v] of Object.entries(p)) { const el = $(k); if (el.type === "checkbox" || el.type === "radio") el.checked = v; else el.value = v; }
+    recompute();
+  });
+  $("presets").appendChild(b);
+});
+
+document.querySelectorAll(".controls input").forEach((el) => el.addEventListener(el.type === "radio" || el.type === "checkbox" ? "change" : "input", () => recompute(false)));
+$("play").addEventListener("click", () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; });
+$("restart").addEventListener("click", () => { simT = 0; drawAll(); });
+$("scrub").addEventListener("input", () => { playing = false; $("play").textContent = "Play"; simT = +$("scrub").value / 1000 * RES.tEnd; drawAll(); });
+$("view").addEventListener("change", drawAll);
+window.addEventListener("resize", () => { drawAll(); if (SW.grid) drawSweep(scenarioFromUI()); });
+const mq = window.matchMedia("(prefers-color-scheme: dark)");
+const retheme = () => { readTheme(); drawAll(); if (SW.grid) drawSweep(scenarioFromUI()); };
+mq.addEventListener && mq.addEventListener("change", retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { playing = false; $("play").textContent = "Play"; }
+readTheme();
+recompute();
+const sc0 = scenarioFromUI(); computeSweep(sc0); drawSweep(sc0);
+if (!playing) { simT = RES.tHit != null ? RES.tHit : RES.tEnd * 0.6; drawAll(); }
+requestAnimationFrame(frame);
+document.fonts && document.fonts.ready.then(() => { readTheme(); drawAll(); });
+})();
+</script>

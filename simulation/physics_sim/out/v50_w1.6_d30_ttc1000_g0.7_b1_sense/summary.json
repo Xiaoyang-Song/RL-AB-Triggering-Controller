@@ -1,0 +1,75 @@
+{
+  "scenario": {
+    "velocityv": 50.0,
+    "velocitww": 1.6,
+    "actor_distance": 30.0,
+    "bus_offset": 4.0,
+    "ped_lateral": 4.2,
+    "bus_lateral": 3.2,
+    "ped_start_delay": 0.0,
+    "ttc_threshold": 1000.0,
+    "gforce": 0.7,
+    "brake_delay_ms": 0.0,
+    "brake_flag": 1,
+    "corridor_gate": false,
+    "sensing": true,
+    "cam1_vis_threshold": 0.25,
+    "use_cam4": true,
+    "cam4_vis_threshold": 0.7,
+    "perception_delay_ms": 0.0,
+    "n_rays": 9,
+    "ped_stop_margin": 0.5,
+    "sim_time": 6.0,
+    "dt": 0.001,
+    "ego": {
+      "length": 5.2,
+      "width": 2.0,
+      "camera_x": 0.6
+    },
+    "ped": {
+      "radius": 0.25
+    },
+    "bus": {
+      "length": 5.2,
+      "width": 2.6
+    }
+  },
+  "simulation": {
+    "collision": true,
+    "t_hit": 2.117474054979651,
+    "impact_speed_ms": 8.318424277444528,
+    "impact_speed_kmh": 29.946327398800303,
+    "rel_speed_ms": 8.47090210423769,
+    "normal_closing_speed_ms": 8.318424277444528,
+    "contact_face": "front",
+    "contact_point": [
+      29.75,
+      0.8120415120326911
+    ],
+    "t_trigger": 1.3062807228922892,
+    "ttc_at_trigger_ms": 648.5192771077036,
+    "gap_at_trigger": 9.007212182051438,
+    "speed_at_trigger_kmh": 50.0,
+    "t_brake": 1.3062807228922892,
+    "t_first_visible": 1.3062807228922892,
+    "t_ttc_flag": 0.9547999999999828,
+    "ego_stop_x": 32.18831239693931,
+    "t_ego_stop": 3.3288362622673535,
+    "min_clearance": 0.0039441620555833445
+  },
+  "prediction": {
+    "collision": true,
+    "t_trigger": 1.306280722892217,
+    "t_brake": 1.306280722892217,
+    "t_hit": 2.117474054979529,
+    "impact_speed_ms": 8.318424277445319,
+    "impact_speed_kmh": 29.94632739880315,
+    "rel_speed_ms": 8.470902104238466,
+    "normal_closing_speed_ms": 8.318424277445319,
+    "contact_face": "front",
+    "gap_at_trigger": 9.007212182052537,
+    "speed_at_trigger_kmh": 50.0,
+    "t_ttc_flag": 0.9547999999999999,
+    "t_seen": 1.306280722892217
+  }
+}

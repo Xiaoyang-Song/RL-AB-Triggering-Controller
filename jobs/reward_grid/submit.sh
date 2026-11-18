@@ -1,0 +1,9 @@
+sbatch jobs/reward_grid/j0.sh
+sbatch jobs/reward_grid/j1.sh
+sbatch jobs/reward_grid/j2.sh
+sbatch jobs/reward_grid/j3.sh
+sbatch jobs/reward_grid/j4.sh
+sbatch jobs/reward_grid/j5.sh
+sbatch jobs/reward_grid/j6.sh
+sbatch jobs/reward_grid/j7.sh
+sbatch jobs/reward_grid/j8.sh
