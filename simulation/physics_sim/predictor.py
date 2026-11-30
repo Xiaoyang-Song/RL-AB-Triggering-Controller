@@ -49,6 +49,7 @@ class Prediction:
     rel_speed_ms: Optional[float] = None
     normal_closing_speed_ms: Optional[float] = None
     contact_face: Optional[str] = None
+    contact_point: Optional[tuple] = None
     gap_at_trigger: Optional[float] = None
     speed_at_trigger_kmh: Optional[float] = None
     t_ttc_flag: Optional[float] = None
@@ -202,6 +203,7 @@ def predict(sc: Scenario, t_end: Optional[float] = None) -> Prediction:
         pred.impact_speed_ms, pred.impact_speed_kmh = ev, ev * 3.6
         pred.rel_speed_ms = math.hypot(ev, -pvy)
         pred.normal_closing_speed_ms = ev * nx - pvy * ny
+        pred.contact_point = (xp - nx * r, py - ny * r)
         if abs(nx) > 0.999 and abs(ny) < 1e-3:
             pred.contact_face = "front" if nx > 0 else "rear"
         elif abs(ny) > 0.999 and abs(nx) < 1e-3:

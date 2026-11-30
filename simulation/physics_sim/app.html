@@ -4,15 +4,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: test-track console. Scene canvas spans the top, controls sit in a right rail,
-   readouts + traces + sweep stack below. Asphalt neutrals, safety-amber accent. */
+/* Layout: test-track console. A main column (scene, result strip, close-up + injury,
+   traces, sweep) beside a sticky tabbed control rail. Asphalt neutrals, safety-amber accent. */
 :root {
   --bg: #eef0f2;
   --panel: #ffffff;
+  --panel-2: #f6f7f9;
   --ink: #15191e;
   --muted: #5d6670;
   --line: #d5dae0;
   --accent: #c98a00;
+  --accent-ink: #1b1400;
   --accent-soft: #fbefd2;
   --ego: #2f6fde;
   --ped: #e0453a;
@@ -27,15 +29,15 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #12161b; --panel: #1a2027; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
-    --accent: #f2b418; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
+    --bg: #12161b; --panel: #1a2027; --panel-2: #20272f; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
+    --accent: #f2b418; --accent-ink: #1b1400; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
     --good: #3ecf8e; --bad: #ff5c50; --trig: #a48bff; --vis: #3ecf8e; --plot-grid: #262e37;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #12161b; --panel: #1a2027; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
-  --accent: #f2b418; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
+  --bg: #12161b; --panel: #1a2027; --panel-2: #20272f; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
+  --accent: #f2b418; --accent-ink: #1b1400; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
   --good: #3ecf8e; --bad: #ff5c50; --trig: #a48bff; --vis: #3ecf8e; --plot-grid: #262e37;
   color-scheme: dark;
 }
@@ -46,218 +48,330 @@ body {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 20px 40px;
 }
-.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 16px; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+.wrap { max-width: 1440px; margin: 0 auto; display: grid; gap: 16px; }
 h1 { font-family: var(--f-display); font-weight: 700; font-size: 34px; letter-spacing: .01em; margin: 0; text-wrap: balance; }
 h1 span { color: var(--accent); }
-.sub { color: var(--muted); max-width: 72ch; line-height: 1.45; margin: 4px 0 0; }
+.sub { color: var(--muted); max-width: 80ch; line-height: 1.45; margin: 4px 0 0; }
 h2 { font-family: var(--f-display); font-weight: 600; font-size: 19px; letter-spacing: .04em; text-transform: uppercase; margin: 0; }
 .label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
 
-.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-@media (max-width: 960px) { .top { grid-template-columns: minmax(0, 1fr); } }
+/* app grid: main column + sticky rail */
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.main { display: grid; gap: 16px; min-width: 0; grid-column: 1; grid-row: 1; }
+.panel.rail { grid-column: 2; grid-row: 1; position: sticky; top: max(12px, env(safe-area-inset-top, 0px));
+        max-height: calc(100vh - 24px); overflow: auto; display: grid; gap: 0; padding: 0; }
+@media (max-width: 1040px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .main, .panel.rail { grid-column: 1; grid-row: auto; }
+  .panel.rail { position: static; max-height: none; }
+}
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
-.leftcol { display: grid; gap: 16px; min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin-bottom: 10px; }
+
+/* scene */
 .scene-wrap, .zoom-wrap { padding: 0; overflow: hidden; }
-#zoom { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; max-width: 100%; background: #2b3036; }
+.scene-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.chip { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 #scene { display: block; width: 100%; height: auto; aspect-ratio: 16 / 6.6; max-width: 100%; background: #2b3036; }
+#zoom { display: block; width: 100%; height: auto; aspect-ratio: 2.6 / 1; max-width: 100%; background: #2b3036; }
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .transport input[type=range] { flex: 1 1 220px; min-width: 0; }
+.tclock { min-width: 84px; text-align: right; }
 button, select {
   font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: 6px 12px; cursor: pointer;
 }
 button:hover, select:hover { border-color: var(--accent); }
-button:focus-visible, select:focus-visible, input:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #1b1400; font-weight: 600; min-width: 84px; }
-.tclock { min-width: 92px; text-align: right; }
+button:focus-visible, select:focus-visible, input:focus-visible, .seg label:focus-within, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; min-width: 84px; }
 
-.controls { display: grid; gap: 12px; }
-.ctrl { display: grid; gap: 4px; }
-.ctrl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.ctrl output { font-family: var(--f-mono); font-size: 13px; color: var(--ink); }
-input[type=range] { width: 100%; accent-color: var(--accent); }
-.group-title { font-family: var(--f-display); font-size: 15px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 4px; }
-.toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.toggles label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
-details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-details .controls { margin-top: 10px; }
-.presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.presets button { padding: 4px 9px; font-size: 12px; }
-
-.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.seg label { position: relative; text-align: center; padding: 7px 6px; cursor: pointer; font-weight: 500; font-size: 13px; color: var(--muted); }
-.seg label + label { border-left: 1px solid var(--line); }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg label:has(input:checked) { background: var(--accent); color: #1b1400; font-weight: 600; }
-.sense-box { display: grid; gap: 10px; padding: 10px; border-radius: 8px; background: var(--accent-soft); transition: opacity .2s; }
-.sense-box.off { opacity: .45; }
-.hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
-
-.readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 900px) { .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* result strip */
+.summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tile { display: grid; gap: 6px; align-content: start; }
-.big { font-family: var(--f-display); font-weight: 700; font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; }
-.big small { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.big { font-family: var(--f-display); font-weight: 700; font-size: 31px; line-height: 1; font-variant-numeric: tabular-nums; }
+.summary .panel { padding: 12px 14px; }
+.big small { font-size: 17px; font-weight: 500; color: var(--muted); margin-left: 3px; }
 .detail { font-family: var(--f-mono); font-size: 12px; color: var(--muted); line-height: 1.55; }
-.pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-display); font-weight: 700; letter-spacing: .06em; font-size: 22px; padding: 2px 12px; border-radius: 999px; width: fit-content; }
+.pill { display: inline-flex; align-items: center; font-family: var(--f-display); font-weight: 700; letter-spacing: .06em; font-size: 20px; padding: 2px 12px; border-radius: 999px; width: fit-content; }
+.pill.sm { font-size: 13px; padding: 1px 8px; }
 .pill.hit { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
 .pill.clear { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.pill.idle { background: var(--panel-2); color: var(--muted); }
 .mode-chip { font-family: var(--f-mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); width: fit-content; }
+.row-flex { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+/* close-up + injury pair */
+@media (max-width: 700px) { #zoom { aspect-ratio: 1.8 / 1; } }
+/* injury card: result + body regions on the left, risk curve on the right */
+.inj-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; align-items: stretch; }
+.inj-right { display: flex; flex-direction: column; min-width: 0; }
+@media (max-width: 760px) { .inj-body { grid-template-columns: minmax(0, 1fr); } }
+.inj-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.inj-top .big { font-size: 40px; }
+.bars { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto; gap: 7px 10px; align-items: center; font-size: 13px; margin-top: 12px; }
+.bars > span:nth-child(6n+4) { padding-left: 8px; }
+@media (max-width: 480px) { .bars { grid-template-columns: auto minmax(0, 1fr) auto; } .bars > span:nth-child(6n+4) { padding-left: 0; } }
+.bar { height: 10px; border-radius: 5px; background: var(--plot-grid); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.bar i.hi { background: var(--bad); }
+.bars .v { font-family: var(--f-mono); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+#c_risk { width: 100%; flex: 1 1 0; height: 0; min-height: 200px; display: block; }
+@media (max-width: 760px) { #c_risk { flex: none; height: 190px; } }
+.note { font-size: 12px; line-height: 1.45; color: var(--muted); margin: 8px 0 0; }
+.note b { color: var(--ink); }
+.warn { color: var(--bad); }
+
+/* traces + bottom */
 .traces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 900px) { .traces { grid-template-columns: minmax(0, 1fr); } }
 .traces canvas { width: 100%; height: 170px; display: block; }
-
-.bottom { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 960px) { .bottom { grid-template-columns: minmax(0, 1fr); } }
-#sweep { width: 100%; aspect-ratio: 1.35; max-width: 100%; display: block; cursor: crosshair; }
-.sweep-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
-.model { line-height: 1.55; }
-.model p { margin: 0 0 10px; max-width: 68ch; }
-.eq { display: block; font-family: var(--f-mono); font-size: 12.5px; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 6px 0 12px; overflow-x: auto; white-space: pre; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .sw { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+#sweep { width: 100%; height: auto; aspect-ratio: 2.5 / 1; max-width: 100%; display: block; cursor: crosshair; }
+@media (max-width: 760px) { #sweep { aspect-ratio: 1.35 / 1; } }
+.model-cols { columns: 2 320px; column-gap: 32px; }
+.model-cols > * { break-inside: avoid; }
+.model { line-height: 1.5; font-size: 13px; }
+.model p { margin: 0 0 9px; max-width: 72ch; }
+.model p:last-child { margin-bottom: 0; }
+.model code { font-family: var(--f-mono); font-size: 12.5px; }
+.eq { display: block; font-family: var(--f-mono); font-size: 12.5px; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 6px 0 12px; overflow-x: auto; white-space: pre; }
+
+/* rail: tabs + controls */
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.tab { font: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: .03em; padding: 11px 4px 9px; border: 0; border-radius: 0; background: none; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tabpanel { display: grid; gap: 14px; padding: 14px; }
+.group-title { font-family: var(--f-display); font-size: 14px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.ctrl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.ctrl > label, .ctrl > .lbl { font-size: 13px; color: var(--ink); }
+.ctrl > input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
+.num { display: inline-flex; align-items: center; gap: 4px; }
+.num input { width: 74px; font: inherit; font-family: var(--f-mono); font-size: 12.5px; text-align: right; padding: 3px 6px;
+             color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; font-variant-numeric: tabular-nums; }
+.num input:disabled { opacity: .5; }
+.num em { font-style: normal; font-size: 12px; color: var(--muted); min-width: 30px; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; grid-column: 1 / -1; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg label { position: relative; text-align: center; padding: 7px 6px; cursor: pointer; font-weight: 500; font-size: 13px; color: var(--muted); }
+.seg label + label { border-left: 1px solid var(--line); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.check { display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 13px; }
+.sense-box { display: grid; gap: 12px; padding: 12px; border-radius: 8px; background: var(--accent-soft); transition: opacity .2s; }
+.sense-box.off { opacity: .45; }
+.ctrl select { grid-column: 1 / -1; width: 100%; }
+.rail-foot { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--panel); }
+.rail-foot button { flex: 1; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 </style>
 
 <div class="wrap">
   <header>
-    <div>
-      <h1>Physics-based <span>Occluded Crossing</span> Simulation</h1>
-      <p class="sub">The CARLA bus-occlusion scenario rebuilt from pure kinematics. The ego cruises, a pedestrian steps out from behind a parked bus, and AEB brakes at a fixed deceleration. You choose whether AEB fires on TTC alone, or only once the cameras can actually see the pedestrian past the bus. The same inputs always give the same collision outcome and impact speed.</p>
-    </div>
+    <h1>Physics-based <span>Occluded Crossing</span> Simulation</h1>
+    <p class="sub">A pedestrian steps out from behind a parked bus into the path of a car. The car cruises until AEB brakes at a fixed deceleration, triggered by TTC alone or only once its cameras can see the pedestrian. Collision, impact speed and injury risk all follow from the starting conditions, so the same inputs always give the same answers.</p>
   </header>
 
-  <section class="top">
-    <div class="leftcol">
-    <div class="panel scene-wrap">
-      <canvas id="scene" width="1600" height="660" aria-label="Top-down view of ego car, parked bus and crossing pedestrian"></canvas>
-      <div class="transport">
-        <button id="play" class="primary" type="button">Pause</button>
-        <button id="restart" type="button">Restart</button>
-        <input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Scrub time">
-        <span class="mono tclock" id="clock">0 ms</span>
-        <select id="rate" aria-label="Playback rate">
-          <option value="0.1">0.1×</option>
-          <option value="0.25">0.25×</option>
-          <option value="0.5" selected>0.5×</option>
-          <option value="1">1×</option>
-        </select>
-        <select id="view" aria-label="Camera">
-          <option value="fit" selected>Whole scene</option>
-          <option value="follow">Follow ego</option>
-        </select>
-      </div>
-    </div>
-    <div class="panel zoom-wrap"><canvas id="zoom" aria-label="Close-up of the crossing"></canvas></div>
-    </div>
-
-    <aside class="panel controls" aria-label="Scenario parameters">
-      <div class="presets" id="presets"></div>
-
-      <div class="group-title">Trigger rule</div>
-      <div class="seg" role="radiogroup" aria-label="AEB trigger rule">
-        <label><input type="radio" name="mode" id="mode_ttc" value="ttc" checked>TTC only</label>
-        <label><input type="radio" name="mode" id="mode_sense" value="sense">TTC + sensing</label>
-      </div>
-      <div class="sense-box off" id="sensebox">
-        <p class="hint">With sensing on, the brake waits until TTC ≤ threshold <b>and</b> both cameras see the pedestrian past the bus at the same moment (windshield only, if the bumper camera is off). Each condition latches once met.</p>
-        <div class="ctrl"><div class="row"><span class="label">Windshield cam: visible ≥</span><output id="o_th1"></output></div>
-          <input id="th1" type="range" min="0.05" max="1" step="0.05" value="0.25"></div>
-        <div class="toggles"><label><input id="cam4" type="checkbox" checked> Bumper camera</label></div>
-        <div class="ctrl"><div class="row"><span class="label">Bumper cam: visible ≥</span><output id="o_th4"></output></div>
-          <input id="th4" type="range" min="0.05" max="1" step="0.05" value="0.7"></div>
-        <div class="ctrl"><div class="row"><span class="label">Perception delay after first sight</span><output id="o_pdl"></output></div>
-          <input id="pdl" type="range" min="0" max="500" step="10" value="0"></div>
-      </div>
-
-      <div class="group-title">Kinematics</div>
-      <div class="ctrl"><div class="row"><span class="label">Ego speed</span><output id="o_v"></output></div>
-        <input id="v" type="range" min="10" max="100" step="0.5" value="50"></div>
-      <div class="ctrl"><div class="row"><span class="label">Pedestrian speed</span><output id="o_w"></output></div>
-        <input id="w" type="range" min="0.5" max="4" step="0.05" value="1.6"></div>
-      <div class="ctrl"><div class="row"><span class="label">Actor distance (ped x − ego centre)</span><output id="o_d"></output></div>
-        <input id="d" type="range" min="8" max="60" step="0.25" value="30"></div>
-      <div class="ctrl"><div class="row"><span class="label">Bus offset behind ped</span><output id="o_bo"></output></div>
-        <input id="bo" type="range" min="2" max="9" step="0.1" value="4"></div>
-      <div class="ctrl"><div class="row"><span class="label">Ped start delay</span><output id="o_pd"></output></div>
-        <input id="pd" type="range" min="0" max="2" step="0.05" value="0"></div>
-
-      <div class="group-title">AEB</div>
-      <div class="ctrl"><div class="row"><span class="label">TTC threshold</span><output id="o_ttc"></output></div>
-        <input id="ttc" type="range" min="100" max="3000" step="10" value="1000"></div>
-      <div class="ctrl"><div class="row"><span class="label">Braking deceleration</span><output id="o_g"></output></div>
-        <input id="g" type="range" min="0.2" max="1.2" step="0.01" value="0.7"></div>
-      <div class="ctrl"><div class="row"><span class="label">Actuation delay</span><output id="o_bd"></output></div>
-        <input id="bd" type="range" min="0" max="600" step="10" value="0"></div>
-      <div class="toggles">
-        <label><input id="aeb" type="checkbox" checked> AEB enabled</label>
-        <label><input id="gate" type="checkbox"> Corridor gate (ref)</label>
-      </div>
-      <details>
-        <summary>Collider sizes</summary>
-        <div class="controls">
-          <div class="ctrl"><div class="row"><span class="label">Ego length × width</span><output id="o_ego"></output></div>
-            <input id="el" type="range" min="3.8" max="6" step="0.05" value="5.2" aria-label="Ego length">
-            <input id="ew" type="range" min="1.6" max="2.3" step="0.01" value="2.0" aria-label="Ego width"></div>
-          <div class="ctrl"><div class="row"><span class="label">Pedestrian radius</span><output id="o_pr"></output></div>
-            <input id="pr" type="range" min="0.15" max="0.4" step="0.01" value="0.25"></div>
-          <div class="ctrl"><div class="row"><span class="label">Bus length × width</span><output id="o_bus"></output></div>
-            <input id="bl" type="range" min="3" max="12" step="0.1" value="5.2" aria-label="Bus length">
-            <input id="bw" type="range" min="2" max="2.8" step="0.05" value="2.6" aria-label="Bus width"></div>
+  <div class="app">
+    <main class="main">
+      <section class="panel scene-wrap" aria-label="Simulation view">
+        <div class="scene-bar"><span class="label">Scenarios</span><span id="presets" class="row-flex"></span></div>
+        <canvas id="scene" width="1600" height="660" aria-label="Top-down view of ego car, parked bus and crossing pedestrian"></canvas>
+        <div class="transport">
+          <button id="play" class="primary" type="button">Pause</button>
+          <button id="restart" type="button">Restart</button>
+          <button id="jump" type="button">Jump to impact</button>
+          <input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Scrub time">
+          <span class="mono tclock" id="clock">0 ms</span>
+          <select id="rate" aria-label="Playback rate">
+            <option value="0.1">0.1×</option><option value="0.25">0.25×</option>
+            <option value="0.5" selected>0.5×</option><option value="1">1×</option>
+          </select>
+          <select id="view" aria-label="Camera">
+            <option value="fit" selected>Whole scene</option><option value="follow">Follow ego</option>
+          </select>
         </div>
-      </details>
-    </aside>
-  </section>
+      </section>
 
-  <section class="readouts">
-    <div class="panel tile"><span class="label">Outcome</span><span id="r_out" class="pill clear">CLEAR</span><span class="detail" id="r_out_d"></span><span class="mode-chip" id="r_mode"></span></div>
-    <div class="panel tile"><span class="label">Impact speed (ego)</span><span class="big" id="r_imp">—</span><span class="detail" id="r_imp_d"></span></div>
-    <div class="panel tile"><span class="label">AEB brake command</span><span class="big" id="r_trig">—</span><span class="detail" id="r_trig_d"></span></div>
-    <div class="panel tile"><span class="label">Pedestrian first seen</span><span class="big" id="r_vis">—</span><span class="detail" id="r_vis_d"></span></div>
-  </section>
+      <section class="summary" aria-label="Results">
+        <div class="panel tile"><span class="label">Outcome</span><span id="r_out" class="pill clear">CLEAR</span><span class="detail" id="r_out_d"></span><span class="mode-chip" id="r_mode"></span></div>
+        <div class="panel tile"><span class="label">Impact speed</span><span class="big" id="r_imp">—</span><span class="detail" id="r_imp_d"></span></div>
+        <div class="panel tile"><span class="label">Injury risk</span><div class="row-flex"><span class="big" id="r_inj">—</span><span id="r_inj_pill" class="pill sm idle">—</span></div><span class="detail" id="r_inj_d"></span></div>
+        <div class="panel tile"><span class="label">AEB brake command</span><span class="big" id="r_trig">—</span><span class="detail" id="r_trig_d"></span></div>
+        <div class="panel tile"><span class="label">Pedestrian first seen</span><span class="big" id="r_vis">—</span><span class="detail" id="r_vis_d"></span></div>
+      </section>
 
-  <section class="panel">
-    <div class="sweep-head">
-      <h2>Traces</h2>
-      <div class="legend">
-        <span><i class="sw" style="background:var(--accent)"></i>TTC ≤ threshold</span>
-        <span><i class="sw" style="background:var(--vis)"></i>pedestrian seen</span>
-        <span><i class="sw" style="background:var(--trig)"></i>AEB brake</span>
-        <span><i class="sw" style="background:var(--bad)"></i>impact</span>
-      </div>
-    </div>
-    <div class="traces">
-      <canvas id="c_speed" aria-label="Ego speed over time"></canvas>
-      <canvas id="c_ttc" aria-label="TTC over time"></canvas>
-      <canvas id="c_vis" aria-label="Camera visibility over time"></canvas>
-    </div>
-  </section>
+      <section class="panel zoom-wrap" aria-label="Close-up of the crossing"><canvas id="zoom" aria-label="Close-up of the crossing"></canvas></section>
 
-  <section class="bottom">
-    <div class="panel">
-      <div class="sweep-head">
-        <h2>Impact-speed sweep</h2>
-        <span class="label">ego speed × actor distance, other inputs as set · click a cell to load it</span>
-      </div>
-      <canvas id="sweep" aria-label="Heatmap of impact speed"></canvas>
-    </div>
-    <div class="panel model">
-      <h2 style="margin-bottom:10px">Model</h2>
-      <p>Top-down frame: the ego centre starts at (0, 0) and drives along +x. The pedestrian starts at (actor distance, 4.2 m) and walks along −y. The bus centre sits at (actor distance − offset, 3.2 m). These offsets match the CARLA layout (ego y = 7.8, walker y = 12, bus y = 11).</p>
-      <span class="eq">gap_eff = (x_ped − x_ego) − (L_ego/2 + r_ped)
+      <section class="panel" aria-label="Injury risk at impact">
+        <div class="panel-head"><h2>Injury risk at impact</h2><span class="label">Ford GP injury model</span></div>
+        <div class="inj-body">
+          <div>
+            <div class="inj-top"><span class="big" id="i_pj">—</span><span id="i_pill" class="pill idle">LOADING</span></div>
+            <div class="bars" id="i_bars"></div>
+            <p class="note" id="i_note">Loading injury model…</p>
+          </div>
+          <div class="inj-right"><canvas id="c_risk" aria-label="Joint injury risk against impact speed"></canvas></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Traces">
+        <div class="panel-head">
+          <h2>Traces</h2>
+          <div class="legend">
+            <span><i class="sw" style="background:var(--accent)"></i>TTC ≤ threshold</span>
+            <span><i class="sw" style="background:var(--vis)"></i>pedestrian seen</span>
+            <span><i class="sw" style="background:var(--trig)"></i>AEB brake</span>
+            <span><i class="sw" style="background:var(--bad)"></i>impact</span>
+          </div>
+        </div>
+        <div class="traces">
+          <canvas id="c_speed" aria-label="Ego speed over time"></canvas>
+          <canvas id="c_ttc" aria-label="TTC over time"></canvas>
+          <canvas id="c_vis" aria-label="Camera visibility over time"></canvas>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Outcome sweep">
+          <div class="panel-head">
+            <h2>Outcome sweep</h2>
+            <select id="sweepColor" aria-label="Sweep colour">
+              <option value="speed" selected>Colour by impact speed</option>
+              <option value="risk">Colour by injury risk</option>
+            </select>
+          </div>
+          <p class="note" style="margin:0 0 8px">Ego speed × actor distance, everything else as set. Click a cell to load it.</p>
+          <canvas id="sweep" aria-label="Heatmap of outcomes"></canvas>
+      </section>
+
+      <section class="panel model" aria-label="Model">
+        <h2 style="margin-bottom:10px">Model</h2>
+        <div class="model-cols">
+          <p>Top-down frame: the ego centre starts at (0, 0) and drives along +x. The pedestrian starts at (actor distance, 4.2 m) and walks along −y. The bus centre sits at (actor distance − offset, 3.2 m).</p>
+          <span class="eq">gap_eff = (x_ped − x_ego) − (L_ego/2 + r_ped)
 TTC     = 1000 · gap_eff / max(v_ego, 0.1)        [ms]
-t_ttc   = first t with TTC ≤ threshold, gap_eff > 0
+t_ttc   = first t with TTC ≤ threshold, gap_eff &gt; 0
 t_brake = t_ttc                              TTC only
         = max(t_ttc, t_seen + delay)         TTC + sensing
 x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
-      <p>Sensing is line of sight in the plane. The windshield camera sits 0.6 m ahead of the ego centre and the bumper camera at the front face. Each casts 9 rays across the pedestrian's width, and the bus blocks any ray that crosses it. The pedestrian counts as seen once both cameras reach their visible-fraction thresholds at the same moment. The CARLA script accepted either camera; this model requires both. The first-seen instant is located by bisection, so it is exact rather than rounded to a frame.</p>
-      <p>Colliders: the ego is a box, the pedestrian a circle and the bus a static occluder. First contact is the earliest time the circle-to-box signed distance reaches zero. Impact speed is the ego speed at that instant.</p>
-    </div>
-  </section>
+          <p>Sensing is line of sight in the plane. The windshield camera sits 0.6 m ahead of the ego centre and the bumper camera at the front face. Each casts 9 rays across the pedestrian's width, and the bus blocks any ray that crosses it. The pedestrian counts as seen once both cameras reach their thresholds at the same moment. That instant is located by bisection, so it is exact rather than rounded to a frame.</p>
+          <p>Colliders: the ego is a box, the pedestrian a circle and the bus a static occluder. First contact is the earliest time the circle-to-box signed distance reaches zero. Impact speed is the ego speed at that instant.</p>
+          <p>Injury risk uses the Ford GP injury model. Impact speed, the pedestrian's height, BMI, sex, age, orientation and impact offset, and the vehicle type and stiffness give probabilities of head, chest, femur and tibia injury, combined as pjoint = 1 − Π(1 − p). Only the GP's predicted mean is needed, so the page runs the full model from a compact copy of its parameters. A collision is high risk when pjoint ≥ η. With no collision the risk is 0.</p>
+        </div>
+      </section>
+    </main>
+
+    <aside class="panel rail" aria-label="Parameters">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="t_scn" aria-controls="tab-scn" aria-selected="true" type="button">Scenario</button>
+        <button class="tab" role="tab" id="t_aeb" aria-controls="tab-aeb" aria-selected="false" type="button">AEB</button>
+        <button class="tab" role="tab" id="t_ped" aria-controls="tab-ped" aria-selected="false" type="button">Pedestrian</button>
+        <button class="tab" role="tab" id="t_geo" aria-controls="tab-geo" aria-selected="false" type="button">Geometry</button>
+      </div>
+
+      <div class="tabpanel" id="tab-scn" role="tabpanel" aria-labelledby="t_scn">
+        <div class="group-title">Motion</div>
+      <div class="ctrl"><label for="v">Ego speed</label><span class="num"><input type="number" id="n_v" aria-label="Ego speed value"><em>km/h</em></span>
+        <input id="v" type="range" min="10" max="100" step="0.5" value="50"></div>
+      <div class="ctrl"><label for="w">Pedestrian speed</label><span class="num"><input type="number" id="n_w" aria-label="Pedestrian speed value"><em>m/s</em></span>
+        <input id="w" type="range" min="0.5" max="4" step="0.05" value="1.6"></div>
+      <div class="ctrl"><label for="pd">Pedestrian start delay</label><span class="num"><input type="number" id="n_pd" aria-label="Pedestrian start delay value"><em>s</em></span>
+        <input id="pd" type="range" min="0" max="2" step="0.05" value="0"></div>
+        <div class="group-title">Layout</div>
+      <div class="ctrl"><label for="d">Actor distance</label><span class="num"><input type="number" id="n_d" aria-label="Actor distance value"><em>m</em></span>
+        <input id="d" type="range" min="8" max="60" step="0.25" value="30">
+        <p class="hint" id="h_d">Pedestrian x minus ego-centre x at t = 0.</p></div>
+      <div class="ctrl"><label for="bo">Bus offset behind pedestrian</label><span class="num"><input type="number" id="n_bo" aria-label="Bus offset behind pedestrian value"><em>m</em></span>
+        <input id="bo" type="range" min="2" max="9" step="0.1" value="4"></div>
+      </div>
+
+      <div class="tabpanel" id="tab-aeb" role="tabpanel" aria-labelledby="t_aeb" hidden>
+        <label class="check"><input id="aeb" type="checkbox" checked> AEB enabled</label>
+        <div class="group-title">Trigger rule</div>
+        <div class="seg" role="radiogroup" aria-label="AEB trigger rule">
+          <label><input type="radio" name="mode" id="mode_ttc" value="ttc" checked>TTC only</label>
+          <label><input type="radio" name="mode" id="mode_sense" value="sense">TTC + sensing</label>
+        </div>
+      <div class="ctrl"><label for="ttc">TTC threshold</label><span class="num"><input type="number" id="n_ttc" aria-label="TTC threshold value"><em>ms</em></span>
+        <input id="ttc" type="range" min="100" max="3000" step="10" value="1000"></div>
+        <div class="sense-box off" id="sensebox">
+          <p class="hint">Sensing: the brake also waits until both cameras see the pedestrian past the bus at the same moment. Each condition latches once met.</p>
+      <div class="ctrl"><label for="th1">Windshield cam: visible fraction ≥</label><span class="num"><input type="number" id="n_th1" aria-label="Windshield cam: visible fraction ≥ value"><em></em></span>
+        <input id="th1" type="range" min="0.05" max="1" step="0.05" value="0.25"></div>
+          <label class="check"><input id="cam4" type="checkbox" checked> Bumper camera</label>
+      <div class="ctrl"><label for="th4">Bumper cam: visible fraction ≥</label><span class="num"><input type="number" id="n_th4" aria-label="Bumper cam: visible fraction ≥ value"><em></em></span>
+        <input id="th4" type="range" min="0.05" max="1" step="0.05" value="0.7"></div>
+      <div class="ctrl"><label for="pdl">Perception delay</label><span class="num"><input type="number" id="n_pdl" aria-label="Perception delay value"><em>ms</em></span>
+        <input id="pdl" type="range" min="0" max="500" step="10" value="0"></div>
+        </div>
+        <div class="group-title">Braking</div>
+      <div class="ctrl"><label for="g">Deceleration</label><span class="num"><input type="number" id="n_g" aria-label="Deceleration value"><em>g</em></span>
+        <input id="g" type="range" min="0.2" max="1.2" step="0.01" value="0.7">
+        <p class="hint" id="h_g"></p></div>
+      <div class="ctrl"><label for="bd">Actuation delay</label><span class="num"><input type="number" id="n_bd" aria-label="Actuation delay value"><em>ms</em></span>
+        <input id="bd" type="range" min="0" max="600" step="10" value="0"></div>
+        <label class="check"><input id="gate" type="checkbox"> Corridor gate (CARLA reference)</label>
+      </div>
+
+      <div class="tabpanel" id="tab-ped" role="tabpanel" aria-labelledby="t_ped" hidden>
+        <div class="group-title">Pedestrian</div>
+        <div class="seg" role="radiogroup" aria-label="Pedestrian sex">
+          <label><input type="radio" name="i_sex" id="i_sexF" value="F" checked>Female</label>
+          <label><input type="radio" name="i_sex" id="i_sexM" value="M">Male</label>
+        </div>
+      <div class="ctrl"><label for="i_h">Height</label><span class="num"><input type="number" id="n_i_h" aria-label="Height value"><em>m</em></span>
+        <input id="i_h" type="range" min="1.4" max="2.0" step="0.01" value="1.65"></div>
+      <div class="ctrl"><label for="i_bmi">BMI</label><span class="num"><input type="number" id="n_i_bmi" aria-label="BMI value"><em>kg/m²</em></span>
+        <input id="i_bmi" type="range" min="15" max="45" step="0.01" value="27.13"></div>
+      <div class="ctrl"><label for="i_age">Age</label><span class="num"><input type="number" id="n_i_age" aria-label="Age value"><em>years</em></span>
+        <input id="i_age" type="range" min="10" max="90" step="1" value="30"></div>
+      <div class="ctrl"><label for="i_ori">Orientation at impact</label><span class="num"><input type="number" id="n_i_ori" aria-label="Orientation at impact value"><em>deg</em></span>
+        <input id="i_ori" type="range" min="-180" max="180" step="1" value="0"></div>
+      <div class="ctrl"><label for="i_off">Impact offset</label><span class="num"><input type="number" id="n_i_off" aria-label="Impact offset value"><em>m</em></span>
+        <input id="i_off" type="range" min="-1" max="1" step="0.01" value="0">
+        <p class="hint" id="h_i_off"></p></div>
+        <label class="check"><input id="i_offc" type="checkbox"> Take offset from the simulated contact point</label>
+        <div class="ctrl"><label for="i_vpm">Pedestrian speed in the model</label>
+          <select id="i_vpm"><option value="fixed" selected>Fixed 1.2 m/s</option><option value="scenario">Simulated walking speed</option></select></div>
+        <div class="group-title">Vehicle</div>
+        <div class="ctrl"><label for="i_vt">Vehicle type</label>
+          <select id="i_vt"><option>Sedan</option><option selected>SUV</option><option>Pickup</option></select></div>
+      <div class="ctrl"><label for="i_st">Front-end stiffness</label><span class="num"><input type="number" id="n_i_st" aria-label="Front-end stiffness value"><em></em></span>
+        <input id="i_st" type="range" min="0.5" max="1.5" step="0.001" value="0.956"></div>
+        <div class="group-title">Classification</div>
+      <div class="ctrl"><label for="i_eta">High-risk threshold η (pjoint)</label><span class="num"><input type="number" id="n_i_eta" aria-label="High-risk threshold η (pjoint) value"><em></em></span>
+        <input id="i_eta" type="range" min="0.05" max="0.9" step="0.01" value="0.2"></div>
+      </div>
+
+      <div class="tabpanel" id="tab-geo" role="tabpanel" aria-labelledby="t_geo" hidden>
+        <div class="group-title">Ego vehicle</div>
+      <div class="ctrl"><label for="el">Length</label><span class="num"><input type="number" id="n_el" aria-label="Length value"><em>m</em></span>
+        <input id="el" type="range" min="3.8" max="6" step="0.05" value="5.2"></div>
+      <div class="ctrl"><label for="ew">Width</label><span class="num"><input type="number" id="n_ew" aria-label="Width value"><em>m</em></span>
+        <input id="ew" type="range" min="1.6" max="2.3" step="0.01" value="2.0"></div>
+        <div class="group-title">Pedestrian</div>
+      <div class="ctrl"><label for="pr">Collider radius</label><span class="num"><input type="number" id="n_pr" aria-label="Collider radius value"><em>m</em></span>
+        <input id="pr" type="range" min="0.15" max="0.4" step="0.01" value="0.25"></div>
+        <div class="group-title">Bus</div>
+      <div class="ctrl"><label for="bl">Length</label><span class="num"><input type="number" id="n_bl" aria-label="Length value"><em>m</em></span>
+        <input id="bl" type="range" min="3" max="12" step="0.1" value="5.2"></div>
+      <div class="ctrl"><label for="bw">Width</label><span class="num"><input type="number" id="n_bw" aria-label="Width value"><em>m</em></span>
+        <input id="bw" type="range" min="2" max="2.8" step="0.05" value="2.6"></div>
+      </div>
+
+      <div class="rail-foot">
+        <button id="resetTab" type="button">Reset this tab</button>
+        <button id="resetAll" type="button">Reset all</button>
+      </div>
+    </aside>
+  </div>
 </div>
 
 <script>
@@ -775,6 +889,26 @@ function makeView(W, H, xMin, xMax, yTop, yBot, ox0 = 0, oy0 = 0) {
   return { k, W: ox0 + W, H: oy0 + H, xMin, xMax, X: (x) => ox + (x - xMin) * k, Y: (y) => oy + (yTop - y) * k };
 }
 
+function drawImpactTag(ctx, V, res, t, W, H) {
+  if (!res.collision || t < res.tHit) return;
+  const [cx, cy] = res.contact, r = res.injury, eta = +$("i_eta").value;
+  const l1 = `IMPACT ${(res.vImp * 3.6).toFixed(2)} km/h`;
+  const l2 = r ? `injury risk ${pct(r.pjoint)} % · ${r.pjoint >= eta ? "HIGH" : "LOW"}` : (INJ.ready ? "" : "injury risk loading…");
+  ctx.font = `700 14px ${TH.fDisp}`; const w1 = ctx.measureText(l1).width;
+  ctx.font = `600 12px ${TH.fMono}`; const w2 = l2 ? ctx.measureText(l2).width : 0;
+  const bw = Math.max(w1, w2) + 22, bh = l2 ? 44 : 26;
+  let x = V.X(cx) + 18, y = V.Y(cy) - bh - 16;
+  if (x + bw > W - 8) x = V.X(cx) - bw - 18;
+  x = Math.max(8, x); y = Math.min(Math.max(8, y), H - bh - 8);
+  const hi = r && r.pjoint >= eta;
+  ctx.strokeStyle = hi ? "#ff5c50" : "#ffe14d"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(V.X(cx), V.Y(cy)); ctx.lineTo(x + (x > V.X(cx) ? 0 : bw), y + bh / 2); ctx.stroke();
+  roundRect(ctx, x, y, bw, bh, 7); ctx.fillStyle = "rgba(10,12,15,0.88)"; ctx.fill(); ctx.stroke();
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.font = `700 14px ${TH.fDisp}`; ctx.fillStyle = "#ffe14d"; ctx.fillText(l1, x + 11, y + 14);
+  if (l2) { ctx.font = `600 12px ${TH.fMono}`; ctx.fillStyle = hi ? "#ff8a80" : "#9fe3c1"; ctx.fillText(l2, x + 11, y + 31); }
+}
+
 function drawScene(res, t) {
   const cv = $("scene"), { ctx, W, H } = fitCanvas(cv), sc = res.sc;
   const s = res.state(t), hl = sc.egoL / 2;
@@ -788,11 +922,11 @@ function drawScene(res, t) {
   const V = makeView(W, H, xMin, xMax, yTop, yBot);
   const { f1, f4 } = drawWorld(ctx, V, res, t, s, { labels: true });
 
-
   // HUD
   const gap = (s.px - s.ex) - (hl + sc.r), ttc = 1000 * gap / Math.max(s.ev, 0.1);
   const seenNow = res.tVis != null && t >= res.tVis;
-  const status = res.collision && t >= res.tHit ? `IMPACT ${(res.vImp * 3.6).toFixed(2)} km/h`
+  const hit = res.collision && t >= res.tHit;
+  const status = hit ? `IMPACT ${(res.vImp * 3.6).toFixed(2)} km/h`
                : s.braking ? "AEB BRAKING"
                : sc.sensing && res.tTtc != null && t >= res.tTtc ? "TTC LOW · WAITING FOR SIGHT"
                : s.ev === 0 ? "STOPPED" : "CRUISING";
@@ -804,13 +938,15 @@ function drawScene(res, t) {
     sc.cam4 ? `bumper   ${(f4 * 100).toFixed(0).padStart(5)} %` : `bumper       off`,
     `ped seen ${seenNow ? "   yes" : "    no"}`,
   ];
+  if (hit && res.injury) lines.push(`pjoint   ${pct(res.injury.pjoint).padStart(6)} %`);
   ctx.font = `500 12.5px ${TH.fMono}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
   const bw = 214, bh = 18 * lines.length + 36;
   roundRect(ctx, 10, 10, bw, bh, 8); ctx.fillStyle = "rgba(10,12,15,0.8)"; ctx.fill();
   ctx.fillStyle = "#e8ecf0"; lines.forEach((l, i) => ctx.fillText(l, 20, 20 + 18 * i));
   ctx.font = `700 15px ${TH.fDisp}`;
-  ctx.fillStyle = status.startsWith("IMPACT") ? "#ff6a5c" : status === "AEB BRAKING" ? "#f2b418" : status.startsWith("TTC LOW") ? "#ffb070" : "#9fe3c1";
+  ctx.fillStyle = hit ? "#ff6a5c" : status === "AEB BRAKING" ? "#f2b418" : status.startsWith("TTC LOW") ? "#ffb070" : "#9fe3c1";
   ctx.fillText(status, 20, 22 + 18 * lines.length);
+  drawImpactTag(ctx, V, res, t, W, H);
   // camera legend
   ctx.font = `500 11px ${TH.fMono}`; ctx.textBaseline = "middle";
   const ly = H - 16;
@@ -832,7 +968,8 @@ function drawZoom(res, t, kMain) {
   const Z = zoomWindow(sc, W / H);
   const V = makeView(W, H, Z.x0, Z.x1, Z.y0, Z.y1);
   drawWorld(ctx, V, res, t, res.state(t), { labels: false });
-  const txt = `CLOSE-UP ×${(V.k / kMain).toFixed(1)} · crossing`;
+  drawImpactTag(ctx, V, res, t, W, H);
+  const txt = `CLOSE-UP ×${(V.k / kMain).toFixed(1)}`;
   ctx.font = `600 11.5px ${TH.fMono}`;
   ctx.fillStyle = "rgba(10,12,15,0.75)"; roundRect(ctx, 10, 10, ctx.measureText(txt).width + 18, 22, 6); ctx.fill();
   ctx.fillStyle = "#e8ecf0"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(txt, 19, 21);
@@ -878,6 +1015,201 @@ function drawTrace(cv, res, t, series, title, yLo, yHi, refs) {
   series.forEach(({ key, col }) => { const v = L[key][i]; if (!Number.isNaN(v)) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(L.t[i]), Y(v), 3.5, 0, 7); ctx.fill(); } });
 }
 
+// ----------------------------------------------------------------- injury ----
+// Ford GP injury surrogate (GP_pred/ford_ped_backend_single.py), posterior mean only.
+const INJ = { gp: null, domain: null, ready: false, error: null, tables: new Map() };
+const METRICS = ["hic", "lacc", "ln", "racc", "rn", "sternum"];
+const VTYPE = { Sedan: 0, SUV: 1, Pickup: 2 };
+const FIXED_PED_KMH = 1.2 * 3.6;
+
+function prepGP(raw) {
+  const gp = {};
+  for (const m of METRICS) gp[m] = raw.models[m].map((it) => {
+    if (!it) return null;
+    const n = it.Xrescaled.length, X = new Float64Array(n * 7);
+    it.Xrescaled.forEach((row, i) => row.forEach((v, d) => { X[i * 7 + d] = v; }));
+    const th = it.thetaMAP, D = [0, 1, 2, 3, 4, 5, 6];
+    return { n, X, pw: Float64Array.from(it.pw.flat()), mu: [].concat(it.mu)[0], xo: it.xoffset, xs: it.xscale,
+             ls: D.map((d) => Math.exp(3 * th[2 * d])), al: D.map((d) => 1 + (th[2 * d + 1] + 1) / 2 * 0.95) };
+  });
+  return gp;
+}
+function gpMean(g, x) {
+  const xs = new Float64Array(7);
+  for (let d = 0; d < 7; d++) xs[d] = (x[d] - g.xo[d]) / g.xs[d];
+  const X = g.X, ls = g.ls, al = g.al, pw = g.pw;
+  let acc = 0;
+  for (let i = 0; i < g.n; i++) {
+    let s = 0;
+    for (let d = 0, o = i * 7; d < 7; d++) { const h = Math.abs(xs[d] - X[o + d]) / ls[d]; if (h !== 0) s += Math.pow(h, al[d]); }
+    acc += Math.exp(-s) * pw[i];
+  }
+  return acc + g.mu;
+}
+// erfc: series for |x| < 2.5, Lentz continued fraction beyond (double precision ~1e-13)
+function erfc(x) {
+  if (x < 0) return 2 - erfc(-x);
+  if (x < 2.5) {
+    let sum = x, term = x, n = 0;
+    while (Math.abs(term) > 1e-17 * Math.abs(sum)) { n++; term *= -x * x / n; sum += term / (2 * n + 1); }
+    return 1 - 2 / Math.sqrt(Math.PI) * sum;
+  }
+  let f = x, C = x, Dd = 0;
+  for (let k = 1; k < 200; k++) {
+    const a = k / 2;
+    Dd = x + a * Dd; Dd = 1 / Dd; C = x + a / C;
+    const delta = C * Dd; f *= delta;
+    if (Math.abs(delta - 1) < 1e-16) break;
+  }
+  return Math.exp(-x * x) / Math.sqrt(Math.PI) / f;
+}
+const normCdf = (x, loc, scale) => 0.5 * erfc(-(x - loc) / (scale * Math.SQRT2));
+
+function injuryPredict(vEgoKmh, vPedKmh, P, offset) {
+  const x = [P.height, P.bmi, offset, P.orientation - 90, vPedKmh, vEgoKmh, P.stiff];
+  const idx = VTYPE[P.vtype] * 2 + (P.sex === "F" ? 1 : 0);
+  const y = {};
+  for (const m of METRICS) y[m] = gpMean(INJ.gp[m][idx], x);
+  const w = P.height ** 2 * P.bmi, tti = 1.4 * P.age + Math.exp(y.sternum) * 0.101972 * w / 75;
+  const head = normCdf(y.hic, 7.5, 0.25), chest = 1 / (1 + Math.exp(7.2448 - 0.048657 * tti));
+  const femur = Math.max(1 / (1 + Math.exp(18.956 - 1.987 * Math.exp(y.ln) / 1000)), 1 / (1 + Math.exp(18.956 - 1.987 * Math.exp(y.rn) / 1000)));
+  const tibia = Math.max(normCdf(Math.log(Math.exp(y.lacc) * 0.101972 * 10), 7.8, 0.28), normCdf(Math.log(Math.exp(y.racc) * 0.101972 * 10), 7.8, 0.28));
+  const pjoint = 1 - (1 - head) * (1 - chest) * (1 - femur) * (1 - tibia);
+  return { head, chest, femur, tibia, pjoint, x, idx };
+}
+const DOM_NAMES = ["height", "BMI", "offset", "orientation", "ped speed", "impact speed", "stiffness"];
+function outOfDomain(x, idx) {
+  const d = INJ.domain && INJ.domain[idx]; if (!d) return [];
+  return DOM_NAMES.filter((_, k) => x[k] < d.min[k] - 1e-9 || x[k] > d.max[k] + 1e-9);
+}
+function injuryParamsFromUI() {
+  return { sex: $("i_sexM").checked ? "M" : "F", height: +$("i_h").value, bmi: +$("i_bmi").value, age: +$("i_age").value,
+           eta: +$("i_eta").value, vtype: $("i_vt").value, stiff: +$("i_st").value, orientation: +$("i_ori").value,
+           offset: +$("i_off").value, offContact: $("i_offc").checked, pedMode: $("i_vpm").value };
+}
+// pjoint vs impact speed on a 0.5 km/h grid (for the curve and the sweep), cached per input set
+function riskTable(P, vPedKmh, offset) {
+  const key = JSON.stringify([P.sex, P.vtype, P.height, P.bmi, P.age, P.stiff, P.orientation, vPedKmh, offset]);
+  if (INJ.tables.has(key)) return INJ.tables.get(key);
+  const t = [];
+  for (let k = 0; k <= 240; k++) t.push(injuryPredict(k * 0.5, vPedKmh, P, offset).pjoint);
+  if (INJ.tables.size > 12) INJ.tables.clear();
+  INJ.tables.set(key, t);
+  return t;
+}
+function riskInterp(t, v) {
+  const x = Math.min(Math.max(v, 0), 120) / 0.5, i = Math.min(Math.floor(x), t.length - 2), f = x - i;
+  return t[i] * (1 - f) + t[i + 1] * f;
+}
+function injuryInputsFor(res, P) {
+  const vPed = P.pedMode === "fixed" ? FIXED_PED_KMH : res.sc.vp * 3.6;
+  const off = P.offContact && res.collision ? res.contact[1] : P.offset;
+  return { vPed, off };
+}
+
+const pct = (p) => (p * 100 < 0.1 && p > 0 ? "<0.1" : (p * 100).toFixed(1));
+function riskPill(el, r, eta, small) {
+  const base = "pill" + (small ? " sm" : "");
+  if (!INJ.ready) { el.textContent = INJ.error ? "N/A" : "LOADING"; el.className = base + " idle"; return; }
+  if (!r) { el.textContent = "NO COLLISION"; el.className = base + " clear"; return; }
+  const hi = r.pjoint >= eta;
+  el.textContent = hi ? "HIGH RISK" : "LOW RISK"; el.className = base + (hi ? " hit" : " clear");
+}
+function updateInjury(res) {
+  const P = injuryParamsFromUI();
+  $("i_off").disabled = P.offContact; $("n_i_off").disabled = P.offContact;
+  $("h_i_off").textContent = P.offContact
+    ? (res.collision ? `Using ${res.contact[1].toFixed(2)} m from the contact point.` : "Using the contact point (no contact in this case).")
+    : "Lateral impact location on the vehicle front.";
+  if (!INJ.ready) {
+    $("i_pj").textContent = "—"; $("r_inj").textContent = "—";
+    riskPill($("i_pill"), null, P.eta); riskPill($("r_inj_pill"), null, P.eta, true);
+    $("i_note").textContent = INJ.error || "Loading injury model…"; $("r_inj_d").textContent = "";
+    return;
+  }
+  const { vPed, off } = injuryInputsFor(res, P);
+  const r = res.collision ? injuryPredict(res.vImp * 3.6, vPed, P, off) : null;
+  res.injury = r;
+  const val = r ? `${pct(r.pjoint)}<small>%</small>` : `0<small>%</small>`;
+  $("i_pj").innerHTML = val; $("r_inj").innerHTML = val;
+  riskPill($("i_pill"), r, P.eta); riskPill($("r_inj_pill"), r, P.eta, true);
+  const rows = [["Head", r && r.head], ["Chest", r && r.chest], ["Femur", r && r.femur], ["Tibia", r && r.tibia]];
+  $("i_bars").innerHTML = rows.map(([n, v]) => {
+    const x = v || 0;
+    return `<span>${n}</span><span class="bar"><i class="${x >= P.eta ? "hi" : ""}" style="width:${Math.max(x * 100, x > 0 ? 1 : 0)}%"></i></span><span class="v">${pct(x)} %</span>`;
+  }).join("");
+  $("r_inj_d").innerHTML = r ? `pjoint at ${(res.vImp * 3.6).toFixed(1)} km/h<br>η = ${P.eta.toFixed(2)}` : "no contact";
+  const notes = [];
+  if (!r) notes.push("No contact, so no injury.");
+  else {
+    notes.push(`Impact at <b>${(res.vImp * 3.6).toFixed(2)} km/h</b>; pedestrian speed in the model ${(vPed / 3.6).toFixed(2)} m/s. High risk means pjoint ≥ η = ${P.eta.toFixed(2)}.`);
+    const ood = outOfDomain(r.x, r.idx);
+    if (ood.length) notes.push(`<span class="warn">Outside the GP's training range: ${ood.join(", ")}. The model extrapolates here, so treat the number with care.</span>`);
+    if (res.face === "side" || res.face === "rear")
+      notes.push(`<span class="warn">This is a ${res.face} contact (the pedestrian walks into the car). The GP was trained on frontal impacts.</span>`);
+  }
+  $("i_note").innerHTML = notes.join("<br>");
+  drawRiskCurve(res, P, vPed, off);
+}
+
+function drawRiskCurve(res, P, vPed, off) {
+  const cv = $("c_risk"), { ctx, W, H } = fitCanvas(cv);
+  const m = { l: 42, r: 12, t: 22, b: 30 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const vMax = Math.max(80, Math.ceil(res.sc.vkmh / 10) * 10);
+  const X = (v) => m.l + v / vMax * pw, Y = (p) => m.t + (1 - p) * ph;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = `600 13px ${TH.fDisp}`; ctx.fillStyle = TH.ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText("pjoint vs impact speed (current inputs)", m.l, 14);
+  const idx = VTYPE[P.vtype] * 2 + (P.sex === "F" ? 1 : 0), d = INJ.domain && INJ.domain[idx];
+  if (d) {  // shade impact speeds outside the GP's training range
+    ctx.fillStyle = TH.grid;
+    if (d.min[5] > 0) ctx.fillRect(X(0), m.t, X(Math.min(d.min[5], vMax)) - X(0), ph);
+    if (d.max[5] < vMax) ctx.fillRect(X(d.max[5]), m.t, X(vMax) - X(d.max[5]), ph);
+  }
+  ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted; ctx.strokeStyle = TH.grid; ctx.lineWidth = 1;
+  for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+    ctx.beginPath(); ctx.moveTo(m.l, Y(p)); ctx.lineTo(W - m.r, Y(p)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(p.toFixed(2), m.l - 6, Y(p));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of niceTicks(0, vMax, 5)) ctx.fillText(v, X(v), H - m.b + 5);
+  ctx.fillText("impact speed [km/h]", m.l + pw / 2, H - 13);
+  ctx.strokeStyle = TH.bad; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(m.l, Y(P.eta)); ctx.lineTo(W - m.r, Y(P.eta)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = TH.bad; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(`η = ${P.eta.toFixed(2)}`, W - m.r - 2, Y(P.eta) - 2);
+  const t = riskTable(P, vPed, off);
+  ctx.beginPath();
+  for (let k = 0; k * 0.5 <= vMax; k++) { const x = X(k * 0.5), y = Y(t[k]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.strokeStyle = TH.ego; ctx.lineWidth = 2.2; ctx.stroke();
+  if (res.injury) {
+    const v = res.vImp * 3.6, p = res.injury.pjoint;
+    ctx.strokeStyle = TH.ink; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(X(v), Y(0)); ctx.lineTo(X(v), Y(p)); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = p >= P.eta ? TH.bad : TH.ego; ctx.beginPath(); ctx.arc(X(v), Y(p), 5, 0, 7); ctx.fill();
+    ctx.strokeStyle = TH.panel; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = TH.ink; ctx.font = `600 12px ${TH.fMono}`; ctx.textBaseline = "bottom";
+    ctx.textAlign = X(v) > W - 150 ? "right" : "left";
+    ctx.fillText(`${v.toFixed(1)} km/h → ${pct(p)} %`, X(v) + (ctx.textAlign === "left" ? 8 : -8), Y(p) - 6);
+  }
+}
+
+async function loadInjuryModel() {
+  try {
+    const raw = window.__INJURY_GP__ || await fetch("injury_gp.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    INJ.gp = prepGP(raw);
+    INJ.domain = {};
+    for (const [k, v] of Object.entries(raw.domain)) INJ.domain[+k] = v;
+    // slider ranges = union of the GP training ranges (orientation keeps -180..180)
+    const all = Object.values(INJ.domain), lo = (j) => Math.min(...all.map((d) => d.min[j])), hi = (j) => Math.max(...all.map((d) => d.max[j]));
+    const setR = (id, j) => { const el = $(id); el.min = lo(j).toFixed(3); el.max = hi(j).toFixed(3); };
+    setR("i_h", 0); setR("i_bmi", 1); setR("i_off", 2); setR("i_st", 6);
+    INJ.ready = true;
+  } catch (e) {
+    INJ.error = "Couldn't load the injury model parameters (injury_gp.json), so injury risk is unavailable.";
+  }
+  syncUI();
+  if (RES) { updateInjury(RES); drawAll(); if ($("sweepColor").value === "risk" && SW.grid) drawSweep(scenarioFromUI()); }
+}
+
 // ------------------------------------------------------------------ sweep ----
 const SW = { vs: [], ds: [], grid: null, vmax: 1 };
 function computeSweep(sc) {
@@ -886,9 +1218,9 @@ function computeSweep(sc) {
   for (let d = 10; d <= 60.001; d += 2) SW.ds.push(d);
   SW.grid = SW.ds.map((d) => SW.vs.map((v) => {
     const r = solve(withOverrides(sc, { vkmh: v, ad: d }), { coarse: true });
-    return r.collision ? r.vImp * 3.6 : null;
+    return r.collision ? { v: r.vImp * 3.6, y: r.contact[1] } : null;
   }));
-  SW.vmax = Math.max(10, ...SW.grid.flat().filter((x) => x != null));
+  SW.vmax = Math.max(10, ...SW.grid.flat().filter(Boolean).map((c) => c.v));
 }
 function heat(u) {
   const stops = [[255, 214, 120], [242, 140, 40], [214, 50, 40], [110, 15, 40]];
@@ -900,8 +1232,17 @@ function drawSweep(sc) {
   const m = { l: 46, r: 70, t: 10, b: 38 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
   const nx = SW.vs.length, ny = SW.ds.length, cw = pw / nx, ch = ph / ny;
   ctx.clearRect(0, 0, W, H);
+  const riskMode = $("sweepColor").value === "risk" && INJ.ready;
+  let cellVal = (c) => c.v / SW.vmax, top = SW.vmax, P = null;
+  if (riskMode) {
+    P = injuryParamsFromUI();
+    const vPed = P.pedMode === "fixed" ? FIXED_PED_KMH : sc.vp * 3.6;
+    const t = P.offContact ? null : riskTable(P, vPed, P.offset);
+    cellVal = (c) => (t ? riskInterp(t, c.v) : injuryPredict(c.v, vPed, P, c.y).pjoint);
+    top = 1;
+  }
   SW.grid.forEach((row, j) => row.forEach((val, i) => {
-    ctx.fillStyle = val == null ? TH.grid : heat(val / SW.vmax);
+    ctx.fillStyle = val == null ? TH.grid : heat(cellVal(val));
     ctx.fillRect(m.l + i * cw, m.t + (ny - 1 - j) * ch, Math.ceil(cw) + 0.5, Math.ceil(ch) + 0.5);
   }));
   ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted;
@@ -919,7 +1260,16 @@ function drawSweep(sc) {
   const bx = W - m.r + 16, bw = 12;
   for (let k = 0; k < ph; k++) { ctx.fillStyle = heat(1 - k / ph); ctx.fillRect(bx, m.t + k, bw, 1.5); }
   ctx.fillStyle = TH.muted; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  niceTicks(0, SW.vmax, 4).forEach((v) => ctx.fillText(v, bx + bw + 4, m.t + (1 - v / SW.vmax) * ph));
+  niceTicks(0, top, 4).forEach((v) => ctx.fillText(v, bx + bw + 4, m.t + (1 - v / top) * ph));
+  if (riskMode) {  // η tick on the colour bar
+    const ye = m.t + (1 - P.eta) * ph;
+    ctx.strokeStyle = TH.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx - 4, ye); ctx.lineTo(bx + bw + 2, ye); ctx.stroke();
+    ctx.fillStyle = TH.ink; ctx.textAlign = "right"; ctx.fillText("η", bx - 6, ye);
+    ctx.textAlign = "left";
+  }
+  ctx.fillStyle = TH.muted; ctx.textBaseline = "bottom";
+  ctx.fillText(riskMode ? "pjoint" : "km/h", bx - 2, m.t - 1 > 10 ? m.t - 1 : 10);
+  ctx.textBaseline = "middle";
   ctx.fillStyle = TH.grid; ctx.fillRect(bx, H - m.b + 8, bw, 10);
   ctx.fillStyle = TH.muted; ctx.fillText("no hit", bx - 2, H - 12);
   cv._geom = { m, cw, ch, nx, ny };
@@ -935,55 +1285,82 @@ $("sweep").addEventListener("click", (e) => {
 // --------------------------------------------------------------- readouts ----
 const ms = (t) => (t * 1000).toFixed(0);
 function updateReadouts(res) {
+  updateInjury(res);
   const sc = res.sc, out = $("r_out");
   out.textContent = res.collision ? "COLLISION" : "CLEAR";
   out.className = "pill " + (res.collision ? "hit" : "clear");
-  $("r_out_d").textContent = res.collision ? `${res.face} contact at t = ${(res.tHit * 1000).toFixed(1)} ms`
+  $("r_out_d").textContent = res.collision ? `${res.face} contact at ${(res.tHit * 1000).toFixed(1)} ms`
                                            : `min clearance ${res.minClr.toFixed(3)} m`;
-  $("r_mode").textContent = !sc.aeb ? "AEB off" : sc.sensing ? "trigger: TTC + sensing" : "trigger: TTC only";
+  $("r_mode").textContent = !sc.aeb ? "AEB off" : sc.sensing ? "TTC + sensing" : "TTC only";
   $("r_imp").innerHTML = res.collision ? `${(res.vImp * 3.6).toFixed(2)}<small>km/h</small>` : "—";
   $("r_imp_d").innerHTML = res.collision
-    ? `${res.vImp.toFixed(3)} m/s ego<br>${res.vRel.toFixed(3)} m/s relative<br>${res.vNorm.toFixed(3)} m/s along normal`
+    ? `${res.vRel.toFixed(2)} m/s relative<br>${res.vNorm.toFixed(2)} m/s along normal`
     : "no contact within 6 s";
   $("r_trig").innerHTML = res.tTrig == null ? "—" : `${ms(res.tTrig)}<small>ms</small>`;
   if (res.tTrig != null) {
     const gap = sc.ad - (sc.egoL / 2 + sc.r) - sc.v0 * res.tTrig;
-    let d = `TTC then ${(1000 * gap / sc.v0).toFixed(0)} ms · gap ${gap.toFixed(2)} m`;
+    let d = `TTC ${(1000 * gap / sc.v0).toFixed(0)} ms · gap ${gap.toFixed(2)} m`;
     if (sc.sensing) {
       const wait = res.tTrig - res.tTtc;
-      d += wait > 1e-6 ? `<br>waited ${ms(wait)} ms for sight after TTC ≤ ${sc.ttcThr}` : `<br>seen before TTC ≤ ${sc.ttcThr}, no wait`;
+      d += wait > 1e-6 ? `<br>waited ${ms(wait)} ms for sight` : "<br>seen before TTC dropped";
     }
-    d += `<br>stop distance ${(sc.v0 ** 2 / (2 * sc.gforce * G)).toFixed(2)} m`;
     $("r_trig_d").innerHTML = d;
   } else {
     $("r_trig_d").textContent = !sc.aeb ? "AEB disabled"
-      : sc.sensing && res.tTtc != null && res.tSeen == null ? "TTC low, but the pedestrian was never seen"
-      : res.collision ? "contact came before the brake command" : "TTC threshold never reached";
+      : sc.sensing && res.tTtc != null && res.tSeen == null ? "TTC low, pedestrian never seen"
+      : res.collision ? "contact before the brake command" : "TTC threshold never reached";
   }
   $("r_vis").innerHTML = res.tVis == null ? "—" : `${ms(res.tVis)}<small>ms</small>`;
-  const rule = `windshield ≥ ${Math.round(sc.th1 * 100)} %` + (sc.cam4 ? ` and bumper ≥ ${Math.round(sc.th4 * 100)} %` : "");
-  $("r_vis_d").innerHTML = res.tVis == null ? `never seen (${rule})`
-    : `${rule}<br>` + (sc.sensing ? "gates the AEB trigger" : "for context; AEB ignores it in this mode");
+  const rule = `windshield ≥ ${Math.round(sc.th1 * 100)} %` + (sc.cam4 ? `<br>and bumper ≥ ${Math.round(sc.th4 * 100)} %` : "");
+  $("r_vis_d").innerHTML = res.tVis == null ? `never seen<br>${rule}` : `${rule}` + (sc.sensing ? "" : "<br>(not used by AEB)");
 }
+
+// --------------------------------------------------------------- controls ----
+const decimals = (step) => { const s = String(step); return s.includes(".") ? s.split(".")[1].length : 0; };
+const RANGES = () => document.querySelectorAll(".rail input[type=range]");
+function syncUI() {
+  RANGES().forEach((r) => {
+    const n = $("n_" + r.id); if (!n) return;
+    n.min = r.min; n.max = r.max; n.step = r.step; n.disabled = r.disabled;
+    if (document.activeElement !== n) n.value = (+r.value).toFixed(decimals(r.step));
+  });
+  const sense = $("mode_sense").checked;
+  $("sensebox").classList.toggle("off", !sense);
+  $("th4").disabled = !$("cam4").checked; $("n_th4").disabled = !$("cam4").checked;
+  const g = +$("g").value, v0 = +$("v").value / 3.6;
+  $("h_g").textContent = `${(g * G).toFixed(2)} m/s² · stopping distance from ${(+$("v").value).toFixed(0)} km/h: ${(v0 * v0 / (2 * g * G)).toFixed(1)} m`;
+  if (!$("i_offc").checked) $("h_i_off").textContent = "Lateral impact location on the vehicle front.";
+}
+RANGES().forEach((r) => {
+  const n = $("n_" + r.id); if (!n) return;
+  n.addEventListener("change", () => {
+    let v = parseFloat(n.value);
+    if (!Number.isFinite(v)) v = +r.value;
+    r.value = Math.min(Math.max(v, +r.min), +r.max);
+    n.value = (+r.value).toFixed(decimals(r.step));
+    r.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+});
+
+// tabs
+const TABS = ["scn", "aeb", "ped", "geo"];
+function showTab(k) {
+  TABS.forEach((t) => { $("t_" + t).setAttribute("aria-selected", String(t === k)); $("tab-" + t).hidden = t !== k; });
+  try { localStorage.setItem("occl_tab", k); } catch (e) { /* storage unavailable */ }
+}
+TABS.forEach((t) => $("t_" + t).addEventListener("click", () => showTab(t)));
+$("t_scn").parentElement.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  const i = TABS.findIndex((t) => $("t_" + t).getAttribute("aria-selected") === "true");
+  const k = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+  showTab(k); $("t_" + k).focus();
+});
+try { const k = localStorage.getItem("occl_tab"); if (TABS.includes(k)) showTab(k); } catch (e) { /* storage unavailable */ }
 
 // ------------------------------------------------------------------- loop ----
-const outputs = {
-  v: (x) => `${(+x).toFixed(1)} km/h`, w: (x) => `${(+x).toFixed(2)} m/s`, d: (x) => `${(+x).toFixed(2)} m`,
-  bo: (x) => `${(+x).toFixed(1)} m`, pd: (x) => `${(+x).toFixed(2)} s`, ttc: (x) => `${x} ms`,
-  g: (x) => `${(+x).toFixed(2)} g · ${(x * G).toFixed(2)} m/s²`, bd: (x) => `${x} ms`, pr: (x) => `${(+x).toFixed(2)} m`,
-  th1: (x) => `${Math.round(x * 100)} %`, th4: (x) => `${Math.round(x * 100)} %`, pdl: (x) => `${x} ms`,
-};
-function syncOutputs() {
-  for (const [id, f] of Object.entries(outputs)) $("o_" + id).textContent = f($(id).value);
-  $("o_ego").textContent = `${(+$("el").value).toFixed(2)} × ${(+$("ew").value).toFixed(2)} m`;
-  $("o_bus").textContent = `${(+$("bl").value).toFixed(1)} × ${(+$("bw").value).toFixed(2)} m`;
-  $("sensebox").classList.toggle("off", !$("mode_sense").checked);
-  $("th4").disabled = !$("cam4").checked;
-}
-
 let RES = null, simT = 0, playing = true, last = null, sweepTimer = null;
 function recompute(restart = true) {
-  syncOutputs();
+  syncUI();
   const sc = scenarioFromUI();
   RES = solve(sc);
   if (restart) simT = 0; else simT = Math.min(simT, RES.tEnd);
@@ -1004,6 +1381,7 @@ function drawAll() {
             "Visible fraction [%] · windshield / bumper", 0, 100, refs);
   $("scrub").value = Math.round(simT / RES.tEnd * 1000);
   $("clock").textContent = `${(simT * 1000).toFixed(0)} ms`;
+  $("jump").disabled = !RES.collision;
 }
 function frame(ts) {
   if (last == null) last = ts;
@@ -1015,44 +1393,86 @@ function frame(ts) {
   }
   requestAnimationFrame(frame);
 }
+function setPlaying(p) { playing = p; $("play").textContent = p ? "Pause" : "Play"; }
 
-const DEFAULTS = { v: 50, w: 1.6, d: 30, bo: 4, pd: 0, ttc: 1000, g: 0.7, bd: 0, aeb: true, gate: false,
-                   mode_ttc: true, mode_sense: false, th1: 0.25, cam4: true, th4: 0.7, pdl: 0 };
+// defaults + presets
+const DEF = {
+  scn: { v: 50, w: 1.6, pd: 0, d: 30, bo: 4 },
+  aeb: { aeb: true, mode_ttc: true, mode_sense: false, ttc: 1000, th1: 0.25, cam4: true, th4: 0.7, pdl: 0, g: 0.7, bd: 0, gate: false },
+  ped: { i_sexF: true, i_sexM: false, i_h: 1.65, i_bmi: 27.13, i_age: 30, i_ori: 0, i_off: 0, i_offc: false, i_vpm: "fixed", i_vt: "SUV", i_st: 0.956, i_eta: 0.2 },
+  geo: { el: 5.2, ew: 2.0, pr: 0.25, bl: 5.2, bw: 2.6 },
+};
+function applyValues(o) {
+  for (const [k, v] of Object.entries(o)) { const el = $(k); if (el.type === "checkbox" || el.type === "radio") el.checked = v; else el.value = v; }
+}
 const PRESETS = [
-  ["Default (TTC only)", {}],
-  ["Same, with sensing", { mode_ttc: false, mode_sense: true }],
+  ["Default", {}],
+  ["With sensing", { mode_ttc: false, mode_sense: true }],
   ["No AEB", { aeb: false }],
   ["Clears at 30 km/h", { v: 30 }],
-  ["Ped runs into side", { v: 45, w: 3.2, d: 22 }],
-  ["Late trigger 600 ms", { ttc: 600, v: 60, d: 40 }],
+  ["Pedestrian runs into the side", { v: 45, w: 3.2, d: 22 }],
+  ["Late trigger, 600 ms", { ttc: 600, v: 60, d: 40 }],
 ];
-PRESETS.forEach(([name, o]) => {
-  const b = document.createElement("button"); b.type = "button"; b.textContent = name;
-  b.addEventListener("click", () => {
-    const p = Object.assign({}, DEFAULTS, o);
-    for (const [k, v] of Object.entries(p)) { const el = $(k); if (el.type === "checkbox" || el.type === "radio") el.checked = v; else el.value = v; }
-    recompute();
-  });
+function markPreset(i) { [...$("presets").children].forEach((b, j) => b.setAttribute("aria-pressed", String(j === i))); }
+PRESETS.forEach(([name, o], i) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = name;
+  b.addEventListener("click", () => { applyValues({ ...DEF.scn, ...DEF.aeb, ...o }); markPreset(i); recompute(); });
   $("presets").appendChild(b);
 });
+markPreset(0);
 
-document.querySelectorAll(".controls input").forEach((el) => el.addEventListener(el.type === "radio" || el.type === "checkbox" ? "change" : "input", () => recompute(false)));
-$("play").addEventListener("click", () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; });
+let injFrame = 0;
+const onInjuryInput = () => {
+  cancelAnimationFrame(injFrame);
+  injFrame = requestAnimationFrame(() => {
+    if (!RES) return;
+    syncUI(); updateInjury(RES); drawAll();
+    if ($("sweepColor").value === "risk") drawSweep(scenarioFromUI());
+  });
+};
+document.querySelectorAll(".rail input, .rail select").forEach((el) => {
+  if (el.type === "number") return;
+  const injury = !!el.closest("#tab-ped");
+  el.addEventListener(el.type === "range" ? "input" : "change", () => {
+    if (injury) onInjuryInput(); else { markPreset(-1); recompute(false); }
+  });
+});
+$("resetTab").addEventListener("click", () => {
+  const k = TABS.find((t) => $("t_" + t).getAttribute("aria-selected") === "true");
+  applyValues(DEF[k]);
+  if (k === "ped") onInjuryInput(); else recompute();
+});
+$("resetAll").addEventListener("click", () => {
+  applyValues({ ...DEF.scn, ...DEF.aeb, ...DEF.ped, ...DEF.geo }); markPreset(0); recompute();
+});
+$("play").addEventListener("click", () => setPlaying(!playing));
 $("restart").addEventListener("click", () => { simT = 0; drawAll(); });
-$("scrub").addEventListener("input", () => { playing = false; $("play").textContent = "Play"; simT = +$("scrub").value / 1000 * RES.tEnd; drawAll(); });
+$("jump").addEventListener("click", () => { if (RES && RES.collision) { setPlaying(false); simT = Math.min(RES.tEnd, RES.tHit + 0.02); drawAll(); } });
+$("scrub").addEventListener("input", () => { setPlaying(false); simT = +$("scrub").value / 1000 * RES.tEnd; drawAll(); });
 $("view").addEventListener("change", drawAll);
+$("sweepColor").addEventListener("change", () => drawSweep(scenarioFromUI()));
 window.addEventListener("resize", () => { drawAll(); if (SW.grid) drawSweep(scenarioFromUI()); });
+// stretched canvases can change size without a window resize (their row height follows the neighbour panel)
+if (window.ResizeObserver) {
+  let roFrame = 0;
+  const ro = new ResizeObserver(() => {
+    cancelAnimationFrame(roFrame);
+    roFrame = requestAnimationFrame(() => { if (!RES) return; updateInjury(RES); if (SW.grid) drawSweep(scenarioFromUI()); });
+  });
+  ro.observe($("c_risk")); ro.observe($("sweep"));
+}
 const mq = window.matchMedia("(prefers-color-scheme: dark)");
 const retheme = () => { readTheme(); drawAll(); if (SW.grid) drawSweep(scenarioFromUI()); };
 mq.addEventListener && mq.addEventListener("change", retheme);
 new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { playing = false; $("play").textContent = "Play"; }
+if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
 readTheme();
 recompute();
 const sc0 = scenarioFromUI(); computeSweep(sc0); drawSweep(sc0);
 if (!playing) { simT = RES.tHit != null ? RES.tHit : RES.tEnd * 0.6; drawAll(); }
 requestAnimationFrame(frame);
+loadInjuryModel();
 document.fonts && document.fonts.ready.then(() => { readTheme(); drawAll(); });
 })();
 </script>

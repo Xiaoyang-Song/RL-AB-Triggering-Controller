@@ -1,0 +1,39 @@
+  hic[0] n=1500 keys=['Height_in_m', 'bmi', 'impact_location', 'ped_orientation_deg', 'pedestrian_speed', 'vehicle_speed', 'stiffness']
+  hic[1] n=1500 keys=['Height_in_m', 'bmi', 'impact_location', 'ped_orientation_deg', 'pedestrian_speed', 'vehicle_speed', 'stiffness']
+  hic[2] n=1479 keys=['Height_in_m', 'bmi', 'impact_location', 'ped_orientation_deg', 'pedestrian_speed', 'vehicle_speed', 'stiffness']
+  hic[3] n=1442 keys=['Height_in_m', 'bmi', 'impact_location', 'ped_orientation_deg', 'pedestrian_speed', 'vehicle_speed', 'stiffness']
+  hic[4] n=1500 keys=['Height_in_m', 'bmi', 'impact_location', 'ped_orientation_deg', 'pedestrian_speed', 'vehicle_speed', 'stiffness']
+  hic[5] n=1442 keys=['Height_in_m', 'bmi', 'impact_location', 'ped_orientation_deg', 'pedestrian_speed', 'vehicle_speed', 'stiffness']
+hic: 6 models, 4.2s
+lacc: 6 models, 4.4s
+ln: 6 models, 4.1s
+racc: 6 models, 4.2s
+rn: 64 models, 4.1s
+sternum: 6 models, 4.1s
+wrote /nfs/turbo/coe-sunwbgt/xysong/RL-AB-Triggering-Controller/simulation/physics_sim/injury_gp.json (3.20 MB)
+domain model 0: height[1.6,1.9], bmi[20,40], offset[-0.9,0.9], orientation-90[-135,-45], v_ped_kmh[5e-05,5], v_ego_kmh[20,80], stiffness[0.8,1.2]
+domain model 1: height[1.6,1.75], bmi[20,40], offset[-0.899,0.899], orientation-90[-135,-45], v_ped_kmh[0.00163,5], v_ego_kmh[20,80], stiffness[0.8,1.2]
+domain model 2: height[1.6,1.9], bmi[20,40], offset[-0.9,0.9], orientation-90[-135,-45], v_ped_kmh[5.15e-05,5], v_ego_kmh[20,80], stiffness[0.8,1.2]
+domain model 3: height[1.5,1.75], bmi[20,44.3], offset[-0.899,0.899], orientation-90[-135,-45], v_ped_kmh[0.00163,5], v_ego_kmh[20,80], stiffness[0.8,1.2]
+domain model 4: height[1.6,1.9], bmi[20,40], offset[-0.9,0.9], orientation-90[-135,-45], v_ped_kmh[5e-05,5], v_ego_kmh[20,80], stiffness[0.8,1.2]
+domain model 5: height[1.5,1.75], bmi[20,44.3], offset[-0.899,0.899], orientation-90[-135,-45], v_ped_kmh[0.00163,5], v_ego_kmh[20,80], stiffness[0.8,1.2]
+loading model: GP_pred/GP_hic.json
+loading model: GP_pred/GP_lacc.json
+loading model: GP_pred/GP_ln.json
+loading model: GP_pred/GP_pelvis.json
+loading model: GP_pred/GP_racc.json
+loading model: GP_pred/GP_rn.json
+loading model: GP_pred/GP_sternum.json
+verify 400 random inputs, max |original - extracted|: pjoint 1.51e-14, head 2.41e-14, chest 6.61e-15, femur 3.15e-14, tibia 1.62e-14
+pipeline defaults (F, 1.65 m, BMI 27.13, age 30, SUV, v_ped 1.2 m/s): v_ego km/h -> pjoint (orig / extracted)
+    0: 0.187870 / 0.187870
+    5: 0.160506 / 0.160506
+   10: 0.138996 / 0.138996
+   15: 0.124072 / 0.124072
+   20: 0.118295 / 0.118295
+   25: 0.151439 / 0.151439
+   30: 0.263542 / 0.263542
+   40: 0.572659 / 0.572659
+   50: 0.998073 / 0.998073
+   60: 0.999999 / 0.999999
+   70: 1.000000 / 1.000000
