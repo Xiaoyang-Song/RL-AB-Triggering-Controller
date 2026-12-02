@@ -15,7 +15,7 @@ Inputs (same order / units as the original):
     GP input x = [height m, BMI, offset m, orientation-90 deg, v_ped km/h, v_ego km/h, stiffness]
     model index = vehicle_type * 2 + (1 if sex == 'F' else 0),  Sedan 0 / SUV 1 / Pickup 2
 Outputs: P(head), P(chest), P(femur), P(tibia) and pjoint = 1 - prod(1 - p).
-A collision is labelled "high risk" when pjoint >= eta (default 0.2).
+Risk flags: "none" (no collision), "low" (pjoint < eta = 0.2), "moderate" (eta..high), "high" (>= high = 0.5).
 """
 from __future__ import annotations
 
@@ -47,7 +47,8 @@ class InjuryParams:
     offset_from_contact: bool = False   # True: use lateral contact position from the physics
     ped_speed_mode: str = "fixed"       # "fixed" (fixed_ped_speed) or "scenario" (simulated walking speed)
     fixed_ped_speed: float = 1.2  # m/s
-    eta: float = 0.2              # high-risk threshold on pjoint
+    eta: float = 0.2              # moderate-risk band starts here (pjoint)
+    high: float = 0.5             # high-risk band starts here (pjoint)
 
     def to_dict(self):
         return asdict(self)
@@ -131,18 +132,27 @@ def get_model(path: str = DEFAULT_PATH) -> InjuryModel:
     return _MODEL
 
 
+def risk_flag(collision: bool, pjoint: Optional[float], p: Optional[InjuryParams] = None) -> str:
+    """none / low / moderate / high."""
+    p = p or InjuryParams()
+    if not collision:
+        return "none"
+    hi = max(p.eta, p.high)
+    return "high" if pjoint >= hi else "moderate" if pjoint >= p.eta else "low"
+
+
 def assess(sc, collision: bool, impact_speed_ms: Optional[float], contact_point=None,
            face: Optional[str] = None, p: Optional[InjuryParams] = None, model: Optional[InjuryModel] = None):
     """Injury risk for one scenario outcome (simulator SimResult or predictor Prediction)."""
     p = p or InjuryParams()
     if not collision:
-        return dict(collision=False, pjoint=0.0, high_risk=False, head=0.0, chest=0.0, femur=0.0, tibia=0.0,
+        return dict(collision=False, pjoint=0.0, flag="none", head=0.0, chest=0.0, femur=0.0, tibia=0.0,
                     params=p.to_dict())
     m = model or get_model()
     v_ped_kmh = (p.fixed_ped_speed if p.ped_speed_mode == "fixed" else sc.velocitww) * 3.6
     off = contact_point[1] if (p.offset_from_contact and contact_point is not None) else None
     r = m.predict(impact_speed_ms * 3.6, v_ped_kmh, p, offset=off)
-    r.update(collision=True, high_risk=r["pjoint"] >= p.eta, contact_face=face,
+    r.update(collision=True, flag=risk_flag(True, r["pjoint"], p), contact_face=face,
              out_of_domain=m.out_of_domain(r["x"], r["model_index"]),
              frontal_model_caveat=face in ("side", "rear"), params=p.to_dict())
     return r

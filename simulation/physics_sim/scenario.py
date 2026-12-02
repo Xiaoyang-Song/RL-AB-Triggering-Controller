@@ -93,6 +93,12 @@ class Scenario:
     cam1_vis_threshold: float = 0.25   # ref --visibility_on_cam1
     use_cam4: bool = True              # ref camera4 (bumper height, front of car)
     cam4_vis_threshold: float = 0.7    # ref --visibility_on_cam4
+    use_cam1: bool = True              # windshield camera
+    use_cam_fl: bool = False           # front-left corner camera (x = front face, y = +half width)
+    cam_fl_vis_threshold: float = 0.5
+    use_cam_fr: bool = False           # front-right corner camera (x = front face, y = -half width)
+    cam_fr_vis_threshold: float = 0.5
+    seen_rule: str = "all"             # "all": every selected camera must see; "any": one is enough
     perception_delay_ms: float = 0.0   # ref --time_delay
     n_rays: int = 9                    # rays across the pedestrian silhouette
     # --- misc -----------------------------------------------------------------
@@ -170,14 +176,14 @@ def segment_hits_box(ax, ay, bx, by, cx, cy, hx, hy):
     return True
 
 
-def visible_fraction_from(sc: Scenario, cam_x, ped_x, ped_y, n=None):
+def visible_fraction_from(sc: Scenario, cam_x, ped_x, ped_y, n=None, cam_y=0.0):
     """Fraction of the pedestrian's silhouette (n points across its diameter,
-    perpendicular to the sight line) visible from a camera at (cam_x, 0) past
+    perpendicular to the sight line) visible from a camera at (cam_x, cam_y) past
     the bus (2-D: the bus is taller than the pedestrian, so it fully blocks)."""
     n = sc.n_rays if n is None else n
     bx, by = sc.bus_xy
     hx, hy = 0.5 * sc.bus.length, 0.5 * sc.bus.width
-    vx, vy = ped_x - cam_x, ped_y
+    vx, vy = ped_x - cam_x, ped_y - cam_y
     L = math.hypot(vx, vy)
     if L < 1e-9 or vx <= 0:          # behind the camera
         return 0.0
@@ -185,7 +191,7 @@ def visible_fraction_from(sc: Scenario, cam_x, ped_x, ped_y, n=None):
     seen = 0
     for k in range(n):
         s = sc.ped.radius * (2 * k / (n - 1) - 1)
-        if not segment_hits_box(cam_x, 0.0, ped_x + s * nx, ped_y + s * ny, bx, by, hx, hy):
+        if not segment_hits_box(cam_x, cam_y, ped_x + s * nx, ped_y + s * ny, bx, by, hx, hy):
             seen += 1
     return seen / n
 
@@ -200,25 +206,52 @@ def bumper_fraction(sc: Scenario, ego_x, ped_x, ped_y, n=None):
     return visible_fraction_from(sc, ego_x + sc.ego.bumper_cam_x, ped_x, ped_y, n)
 
 
+CAMERA_NAMES = ("windshield", "bumper", "front_left", "front_right")
+
+
+def cameras(sc: Scenario, enabled_only: bool = True):
+    """(name, x offset from ego centre, y, threshold, enabled) for each camera."""
+    e = sc.ego
+    cams = [("windshield", e.camera_x, 0.0, sc.cam1_vis_threshold, sc.use_cam1),
+            ("bumper", e.half_l, 0.0, sc.cam4_vis_threshold, sc.use_cam4),
+            ("front_left", e.half_l, e.half_w, sc.cam_fl_vis_threshold, sc.use_cam_fl),
+            ("front_right", e.half_l, -e.half_w, sc.cam_fr_vis_threshold, sc.use_cam_fr)]
+    return [c for c in cams if c[4] or not enabled_only]
+
+
+def camera_fraction(sc: Scenario, name: str, ego_x, ped_x, ped_y) -> float:
+    c = next(c for c in cameras(sc, enabled_only=False) if c[0] == name)
+    return visible_fraction_from(sc, ego_x + c[1], ped_x, ped_y, cam_y=c[2])
+
+
 def is_seen(sc: Scenario, ego_x, ped_x, ped_y) -> bool:
-    """Seen = every enabled camera meets its threshold at this instant."""
-    if visible_fraction(sc, ego_x, ped_x, ped_y) < sc.cam1_vis_threshold:
+    """Seen = the selected cameras meet their thresholds at this instant:
+    all of them (seen_rule "all") or at least one ("any").  No camera selected -> never seen."""
+    cams = cameras(sc)
+    if not cams:
         return False
-    return (not sc.use_cam4) or bumper_fraction(sc, ego_x, ped_x, ped_y) >= sc.cam4_vis_threshold
+    ok = (visible_fraction_from(sc, ego_x + cx, ped_x, ped_y, cam_y=cy) >= th for _, cx, cy, th, _ in cams)
+    return all(ok) if sc.seen_rule == "all" else any(ok)
 
 
 def first_seen_time(sc: Scenario, ego_x_of_t, ped_y_of_t, t_end, h=1e-3):
     """Earliest t in [0, t_end] at which the pedestrian is seen, given closed-
     form trajectories.  1 ms scan + 80-step bisection on the first bracket."""
     xp = sc.actor_distance
+    cams = cameras(sc)
+    if not cams:
+        return None
     seen = lambda t: is_seen(sc, ego_x_of_t(t), xp, ped_y_of_t(t))
     if seen(0.0):
         return 0.0
-    # Pre-brake the ego moves at constant speed: once the windshield camera has
-    # passed the pedestrian's x, both cameras look backwards -> never seen again.
+    # Pre-brake the ego moves at constant speed and a camera cannot see points behind it.
+    # "all": once the rearmost selected camera passes the pedestrian's x it can never be seen;
+    # "any": once the frontmost one passes.
     v0 = sc.v0
     if v0 > 0:
-        t_end = min(t_end, max(0.0, (xp - sc.ego.camera_x) / v0) + h)
+        xs = [c[1] for c in cams]
+        x_cut = min(xs) if sc.seen_rule == "all" else max(xs)
+        t_end = min(t_end, max(0.0, (xp - x_cut) / v0) + h)
     n = int(math.floor(t_end / h + 1e-9))
     prev = 0.0
     for k in range(1, n + 2):

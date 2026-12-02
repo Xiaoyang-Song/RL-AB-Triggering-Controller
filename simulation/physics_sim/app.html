@@ -23,6 +23,10 @@
   --trig: #7b5cf0;
   --vis: #1f9d63;
   --plot-grid: #e4e8ec;
+  --flag-none: #1f9d63;
+  --flag-low: #a87f00;
+  --flag-mod: #dc6a00;
+  --flag-high: #d23a2f;
   --f-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -32,6 +36,7 @@
     --bg: #12161b; --panel: #1a2027; --panel-2: #20272f; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
     --accent: #f2b418; --accent-ink: #1b1400; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
     --good: #3ecf8e; --bad: #ff5c50; --trig: #a48bff; --vis: #3ecf8e; --plot-grid: #262e37;
+    --flag-none: #3ecf8e; --flag-low: #f2cc3d; --flag-mod: #ff9a3d; --flag-high: #ff5c50;
     color-scheme: dark;
   }
 }
@@ -39,6 +44,7 @@
   --bg: #12161b; --panel: #1a2027; --panel-2: #20272f; --ink: #e8ecf0; --muted: #96a1ad; --line: #2c343e;
   --accent: #f2b418; --accent-ink: #1b1400; --accent-soft: #3a2f12; --ego: #5b93ff; --ped: #ff6a5c;
   --good: #3ecf8e; --bad: #ff5c50; --trig: #a48bff; --vis: #3ecf8e; --plot-grid: #262e37;
+    --flag-none: #3ecf8e; --flag-low: #f2cc3d; --flag-mod: #ff9a3d; --flag-high: #ff5c50;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -119,7 +125,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @media (max-width: 480px) { .bars { grid-template-columns: auto minmax(0, 1fr) auto; } .bars > span:nth-child(6n+4) { padding-left: 0; } }
 .bar { height: 10px; border-radius: 5px; background: var(--plot-grid); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
-.bar i.hi { background: var(--bad); }
+.bar i.f-low { background: var(--flag-low); } .bar i.f-mod { background: var(--flag-mod); } .bar i.f-high { background: var(--flag-high); }
 .bars .v { font-family: var(--f-mono); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 #c_risk { width: 100%; flex: 1 1 0; height: 0; min-height: 200px; display: block; }
 @media (max-width: 760px) { #c_risk { flex: none; height: 190px; } }
@@ -144,8 +150,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .eq { display: block; font-family: var(--f-mono); font-size: 12.5px; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 6px 0 12px; overflow-x: auto; white-space: pre; }
 
 /* rail: tabs + controls */
-.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
-.tab { font: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: .03em; padding: 11px 4px 9px; border: 0; border-radius: 0; background: none; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.tab { font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .03em; padding: 11px 4px 9px; border: 0; border-radius: 0; background: none; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
 .tab:hover { color: var(--ink); }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 .tabpanel { display: grid; gap: 14px; padding: 14px; }
@@ -167,9 +173,43 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .check { display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 13px; }
 .sense-box { display: grid; gap: 12px; padding: 12px; border-radius: 8px; background: var(--accent-soft); transition: opacity .2s; }
 .sense-box.off { opacity: .45; }
+.camdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; flex: none; }
+.ctrl > .check { font-size: 13px; }
 .ctrl select { grid-column: 1 / -1; width: 100%; }
 .rail-foot { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--panel); }
 .rail-foot button { flex: 1; font-size: 13px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 500; user-select: none; position: relative; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch i { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--line); transition: background .15s; flex: none; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::after { transform: translateX(14px); }
+.switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* per-frame risk-flag strip under the scene */
+.decbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) auto; gap: 10px 22px; align-items: start;
+          padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel-2); }
+@media (max-width: 1100px) { .decbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 600px) { .decbar { grid-template-columns: minmax(0, 1fr); } }
+.decbar .d { color: var(--muted); }
+.decbar .truth { color: var(--muted); }
+.decision .true-flag { font-size: 11.5px; color: var(--muted); }
+.seed-row { display: flex; gap: 8px; align-items: center; }
+.seed-row input { width: 90px; font: inherit; font-family: var(--f-mono); font-size: 12.5px; padding: 4px 6px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; }
+.seed-row button { font-size: 12.5px; padding: 4px 10px; }
+.decbar .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 3px; }
+.decbar .v { font-family: var(--f-mono); font-size: 12.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.decbar .v b { font-weight: 600; color: var(--ink); }
+.decision { display: grid; justify-items: end; gap: 3px; text-align: right; }
+.decision .pill { font-size: 19px; }
+.decision .detail { font-size: 11.5px; }
+.pill.f-none { background: color-mix(in srgb, var(--flag-none) 16%, transparent); color: var(--flag-none); }
+.pill.f-low { background: color-mix(in srgb, var(--flag-low) 20%, transparent); color: var(--flag-low); }
+.pill.f-mod { background: color-mix(in srgb, var(--flag-mod) 18%, transparent); color: var(--flag-mod); }
+.pill.f-high { background: color-mix(in srgb, var(--flag-high) 18%, transparent); color: var(--flag-high); }
+#c_dec { width: 100%; height: 150px; display: block; margin-top: 14px; }
+.flaglegend { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 10px; align-items: center; font-size: 12.5px; }
+.flaglegend i { width: 14px; height: 14px; border-radius: 3px; display: block; }
+.flaglegend .r { font-family: var(--f-mono); font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 </style>
 
@@ -197,6 +237,13 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
           <select id="view" aria-label="Camera">
             <option value="fit" selected>Whole scene</option><option value="follow">Follow ego</option>
           </select>
+          <label class="switch"><input type="checkbox" id="dec_on"><i></i>Risk flags</label>
+        </div>
+        <div class="decbar" id="decbar" hidden>
+          <div><div class="k">True state</div><div class="v" id="dec_true"></div></div>
+          <div><div class="k">Measured state</div><div class="v" id="dec_state"></div></div>
+          <div><div class="k">Predicted from measured state</div><div class="v" id="dec_pred"></div></div>
+          <div class="decision"><span class="pill idle" id="dec_pill">—</span><span class="detail" id="dec_rw"></span><span class="true-flag" id="dec_truth"></span></div>
         </div>
       </section>
 
@@ -237,6 +284,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
           <canvas id="c_ttc" aria-label="TTC over time"></canvas>
           <canvas id="c_vis" aria-label="Camera visibility over time"></canvas>
         </div>
+        <div id="decwrap" hidden>
+          <canvas id="c_dec" aria-label="Predicted risk flag at each frame"></canvas>
+          <p class="note" id="dec_note"></p>
+        </div>
       </section>
 
       <section class="panel" aria-label="Outcome sweep">
@@ -244,7 +295,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
             <h2>Outcome sweep</h2>
             <select id="sweepColor" aria-label="Sweep colour">
               <option value="speed" selected>Colour by impact speed</option>
-              <option value="risk">Colour by injury risk</option>
+              <option value="risk">Colour by risk flag</option>
             </select>
           </div>
           <p class="note" style="margin:0 0 8px">Ego speed × actor distance, everything else as set. Click a cell to load it.</p>
@@ -261,9 +312,10 @@ t_ttc   = first t with TTC ≤ threshold, gap_eff &gt; 0
 t_brake = t_ttc                              TTC only
         = max(t_ttc, t_seen + delay)         TTC + sensing
 x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
-          <p>Sensing is line of sight in the plane. The windshield camera sits 0.6 m ahead of the ego centre and the bumper camera at the front face. Each casts 9 rays across the pedestrian's width, and the bus blocks any ray that crosses it. The pedestrian counts as seen once both cameras reach their thresholds at the same moment. That instant is located by bisection, so it is exact rather than rounded to a frame.</p>
+          <p>Sensing is line of sight in the plane. Four cameras can be used: windshield (0.6 m ahead of the ego centre), bumper (front centre) and one at each front corner. Each casts 9 rays across the pedestrian's width, and the bus blocks any ray that crosses it. The pedestrian counts as seen once all, or any, of the selected cameras reach their thresholds. That instant is located by bisection, so it is exact rather than rounded to a frame.</p>
           <p>Colliders: the ego is a box, the pedestrian a circle and the bus a static occluder. First contact is the earliest time the circle-to-box signed distance reaches zero. Impact speed is the ego speed at that instant.</p>
-          <p>Injury risk uses the Ford GP injury model. Impact speed, the pedestrian's height, BMI, sex, age, orientation and impact offset, and the vehicle type and stiffness give probabilities of head, chest, femur and tibia injury, combined as pjoint = 1 − Π(1 − p). Only the GP's predicted mean is needed, so the page runs the full model from a compact copy of its parameters. A collision is high risk when pjoint ≥ η. With no collision the risk is 0.</p>
+          <p>Injury risk uses the Ford GP injury model. Impact speed, the pedestrian's height, BMI, sex, age, orientation and impact offset, and the vehicle type and stiffness give probabilities of head, chest, femur and tibia injury, combined as pjoint = 1 − Π(1 − p). Only the GP's predicted mean is needed, so the page runs the full model from a compact copy of its parameters. With no collision the risk is 0.</p>
+          <p>Risk flags. At every frame the car takes its current state (dx, dy, ego and pedestrian speed, AEB status, plus the fixed TTC threshold, deceleration and geometry) and solves the rest of the trajectory in closed form, injury model included. The outcome is shown as a flag: green when no collision is predicted, yellow for low risk, orange for moderate and red for high, with the bands set in the Risk tab. Because the model is deterministic, every frame of a run predicts the same flag.</p>
         </div>
       </section>
     </main>
@@ -272,6 +324,7 @@ x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" id="t_scn" aria-controls="tab-scn" aria-selected="true" type="button">Scenario</button>
         <button class="tab" role="tab" id="t_aeb" aria-controls="tab-aeb" aria-selected="false" type="button">AEB</button>
+        <button class="tab" role="tab" id="t_air" aria-controls="tab-air" aria-selected="false" type="button">Risk</button>
         <button class="tab" role="tab" id="t_ped" aria-controls="tab-ped" aria-selected="false" type="button">Pedestrian</button>
         <button class="tab" role="tab" id="t_geo" aria-controls="tab-geo" aria-selected="false" type="button">Geometry</button>
       </div>
@@ -302,12 +355,19 @@ x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
       <div class="ctrl"><label for="ttc">TTC threshold</label><span class="num"><input type="number" id="n_ttc" aria-label="TTC threshold value"><em>ms</em></span>
         <input id="ttc" type="range" min="100" max="3000" step="10" value="1000"></div>
         <div class="sense-box off" id="sensebox">
-          <p class="hint">Sensing: the brake also waits until both cameras see the pedestrian past the bus at the same moment. Each condition latches once met.</p>
-      <div class="ctrl"><label for="th1">Windshield cam: visible fraction ≥</label><span class="num"><input type="number" id="n_th1" aria-label="Windshield cam: visible fraction ≥ value"><em></em></span>
-        <input id="th1" type="range" min="0.05" max="1" step="0.05" value="0.25"></div>
-          <label class="check"><input id="cam4" type="checkbox" checked> Bumper camera</label>
-      <div class="ctrl"><label for="th4">Bumper cam: visible fraction ≥</label><span class="num"><input type="number" id="n_th4" aria-label="Bumper cam: visible fraction ≥ value"><em></em></span>
-        <input id="th4" type="range" min="0.05" max="1" step="0.05" value="0.7"></div>
+          <p class="hint">Sensing: the brake also waits until the selected cameras see the pedestrian past the bus. Each condition latches once met. A threshold is the minimum visible fraction of the pedestrian (9 rays across its width).</p>
+          <div class="seg" role="radiogroup" aria-label="How the selected cameras combine">
+            <label><input type="radio" name="seenrule" id="rule_all" value="all" checked>All selected see</label>
+            <label><input type="radio" name="seenrule" id="rule_any" value="any">Any selected sees</label>
+          </div>
+          <div class="ctrl"><label class="check"><input id="cam_ws" type="checkbox" checked><i class="camdot" style="background:#22d3ee"></i>Windshield</label><span class="num"><input type="number" id="n_th1" aria-label="Windshield camera threshold"><em>≥</em></span>
+            <input id="th1" type="range" min="0.05" max="1" step="0.05" value="0.25" aria-label="Windshield camera threshold"></div>
+          <div class="ctrl"><label class="check"><input id="cam4" type="checkbox" checked><i class="camdot" style="background:#f472b6"></i>Bumper</label><span class="num"><input type="number" id="n_th4" aria-label="Bumper camera threshold"><em>≥</em></span>
+            <input id="th4" type="range" min="0.05" max="1" step="0.05" value="0.7" aria-label="Bumper camera threshold"></div>
+          <div class="ctrl"><label class="check"><input id="cam_fl" type="checkbox"><i class="camdot" style="background:#a3e635"></i>Front-left corner</label><span class="num"><input type="number" id="n_th_fl" aria-label="Front-left corner camera threshold"><em>≥</em></span>
+            <input id="th_fl" type="range" min="0.05" max="1" step="0.05" value="0.5" aria-label="Front-left corner camera threshold"></div>
+          <div class="ctrl"><label class="check"><input id="cam_fr" type="checkbox"><i class="camdot" style="background:#c084fc"></i>Front-right corner</label><span class="num"><input type="number" id="n_th_fr" aria-label="Front-right corner camera threshold"><em>≥</em></span>
+            <input id="th_fr" type="range" min="0.05" max="1" step="0.05" value="0.5" aria-label="Front-right corner camera threshold"></div>
       <div class="ctrl"><label for="pdl">Perception delay</label><span class="num"><input type="number" id="n_pdl" aria-label="Perception delay value"><em>ms</em></span>
         <input id="pdl" type="range" min="0" max="500" step="10" value="0"></div>
         </div>
@@ -318,6 +378,29 @@ x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
       <div class="ctrl"><label for="bd">Actuation delay</label><span class="num"><input type="number" id="n_bd" aria-label="Actuation delay value"><em>ms</em></span>
         <input id="bd" type="range" min="0" max="600" step="10" value="0"></div>
         <label class="check"><input id="gate" type="checkbox"> Corridor gate (CARLA reference)</label>
+      </div>
+
+      <div class="tabpanel" id="tab-air" role="tabpanel" aria-labelledby="t_air" hidden>
+        <p class="hint">At each frame the car predicts the rest of the trajectory from its current state and shows the outcome as a risk flag. Turn on <b>Risk flags</b> under the animation to see it on the scene, frame by frame. Add measurement noise below to see how uncertain measurements change the flag.</p>
+        <div class="group-title">Risk bands (pjoint)</div>
+      <div class="ctrl"><label for="i_eta">Moderate risk from</label><span class="num"><input type="number" id="n_i_eta" aria-label="Moderate risk from value"><em></em></span>
+        <input id="i_eta" type="range" min="0.05" max="0.95" step="0.01" value="0.2"></div>
+      <div class="ctrl"><label for="i_high">High risk from</label><span class="num"><input type="number" id="n_i_high" aria-label="High risk from value"><em></em></span>
+        <input id="i_high" type="range" min="0.05" max="1" step="0.01" value="0.5"></div>
+        <div class="flaglegend" id="flaglegend" aria-label="Risk flag legend"></div>
+        <div class="group-title">Measurement noise (1σ, Gaussian)</div>
+        <label class="check"><input id="nz_on" type="checkbox" checked> Add noise to the measured state</label>
+      <div class="ctrl"><label for="nz_dx">dx (longitudinal gap)</label><span class="num"><input type="number" id="n_nz_dx" aria-label="dx (longitudinal gap) value"><em>m</em></span>
+        <input id="nz_dx" type="range" min="0" max="2" step="0.05" value="0.3"></div>
+      <div class="ctrl"><label for="nz_dy">dy (lateral offset)</label><span class="num"><input type="number" id="n_nz_dy" aria-label="dy (lateral offset) value"><em>m</em></span>
+        <input id="nz_dy" type="range" min="0" max="1" step="0.02" value="0.2"></div>
+      <div class="ctrl"><label for="nz_v">Ego speed</label><span class="num"><input type="number" id="n_nz_v" aria-label="Ego speed value"><em>km/h</em></span>
+        <input id="nz_v" type="range" min="0" max="5" step="0.1" value="0.5"></div>
+      <div class="ctrl"><label for="nz_vp">Pedestrian speed</label><span class="num"><input type="number" id="n_nz_vp" aria-label="Pedestrian speed value"><em>m/s</em></span>
+        <input id="nz_vp" type="range" min="0" max="1" step="0.02" value="0.2"></div>
+        <div class="ctrl"><span class="lbl">Random seed</span><span></span>
+          <div class="seed-row" style="grid-column: 1 / -1"><input type="number" id="nz_seed" min="0" step="1" value="1" aria-label="Random seed"><button type="button" id="nz_new">New sample</button></div></div>
+        <p class="hint">A fresh draw every 10 ms frame. Only measured or estimated quantities are perturbed: TTC threshold, deceleration, delays, sizes and the AEB status are exact.</p>
       </div>
 
       <div class="tabpanel" id="tab-ped" role="tabpanel" aria-labelledby="t_ped" hidden>
@@ -345,9 +428,6 @@ x_ego(t) = v0·t  →  x_b + v0·τ − ½·g·G·τ²  until v = 0</span>
           <select id="i_vt"><option>Sedan</option><option selected>SUV</option><option>Pickup</option></select></div>
       <div class="ctrl"><label for="i_st">Front-end stiffness</label><span class="num"><input type="number" id="n_i_st" aria-label="Front-end stiffness value"><em></em></span>
         <input id="i_st" type="range" min="0.5" max="1.5" step="0.001" value="0.956"></div>
-        <div class="group-title">Classification</div>
-      <div class="ctrl"><label for="i_eta">High-risk threshold η (pjoint)</label><span class="num"><input type="number" id="n_i_eta" aria-label="High-risk threshold η (pjoint) value"><em></em></span>
-        <input id="i_eta" type="range" min="0.05" max="0.9" step="0.01" value="0.2"></div>
       </div>
 
       <div class="tabpanel" id="tab-geo" role="tabpanel" aria-labelledby="t_geo" hidden>
@@ -387,8 +467,10 @@ function scenarioFromUI() {
     busOff: +$("bo").value, pedLat: 4.2, busLat: 3.2, pedDelay: +$("pd").value,
     ttcThr: +$("ttc").value, gforce: +$("g").value, brakeDelay: +$("bd").value / 1000,
     aeb: $("aeb").checked, gate: $("gate").checked,
-    sensing: $("mode_sense").checked, th1: +$("th1").value, cam4: $("cam4").checked,
-    th4: +$("th4").value, percDelay: +$("pdl").value / 1000,
+    sensing: $("mode_sense").checked, percDelay: +$("pdl").value / 1000,
+    camOn: { ws: $("cam_ws").checked, bp: $("cam4").checked, fl: $("cam_fl").checked, fr: $("cam_fr").checked },
+    camTh: { ws: +$("th1").value, bp: +$("th4").value, fl: +$("th_fl").value, fr: +$("th_fr").value },
+    seenRule: $("rule_any").checked ? "any" : "all",
     egoL: +$("el").value, egoW: +$("ew").value, r: +$("pr").value,
     busL: +$("bl").value, busW: +$("bw").value, camX: 0.6, nRays: 9, stopMargin: 0.5, T: 6.0,
   };
@@ -415,22 +497,35 @@ function segHitsBox(ax, ay, bx, by, cx, cy, hx, hy) {
   return true;
 }
 
-function visFrom(sc, camx, px, py) {
-  const vx = px - camx, vy = py, L = Math.hypot(vx, vy), n = sc.nRays;
+function visFrom(sc, camx, camy, px, py) {
+  const vx = px - camx, vy = py - camy, L = Math.hypot(vx, vy), n = sc.nRays;
   if (L < 1e-9 || vx <= 0) return 0;
   const nx = -vy / L, ny = vx / L, bx = sc.ad - sc.busOff, by = sc.busLat;
   let seen = 0;
   for (let k = 0; k < n; k++) {
     const s = sc.r * (2 * k / (n - 1) - 1);
-    if (!segHitsBox(camx, 0, px + s * nx, py + s * ny, bx, by, sc.busL / 2, sc.busW / 2)) seen++;
+    if (!segHitsBox(camx, camy, px + s * nx, py + s * ny, bx, by, sc.busL / 2, sc.busW / 2)) seen++;
   }
   return seen / n;
 }
-const cam1X = (sc, ex) => ex + sc.camX;
-const cam4X = (sc, ex) => ex + sc.egoL / 2;
-function isSeen(sc, ex, px, py) {   // every enabled camera meets its threshold
-  if (visFrom(sc, cam1X(sc, ex), px, py) < sc.th1) return false;
-  return !sc.cam4 || visFrom(sc, cam4X(sc, ex), px, py) >= sc.th4;
+// cameras: windshield (0.6 m ahead of centre), bumper (front centre), front-left / front-right corners
+const CAMS = [
+  { id: "ws", name: "Windshield", short: "windsh.", col: "#22d3ee", dash: [] },
+  { id: "bp", name: "Bumper", short: "bumper", col: "#f472b6", dash: [5, 4] },
+  { id: "fl", name: "Front-left", short: "F-left", col: "#a3e635", dash: [2, 3] },
+  { id: "fr", name: "Front-right", short: "F-right", col: "#c084fc", dash: [9, 3, 2, 3] },
+];
+function camPos(sc, id, ex) {
+  const hl = sc.egoL / 2, hw = sc.egoW / 2;
+  return id === "ws" ? [ex + sc.camX, 0] : id === "bp" ? [ex + hl, 0] : id === "fl" ? [ex + hl, hw] : [ex + hl, -hw];
+}
+const activeCams = (sc) => CAMS.filter((c) => sc.camOn[c.id]);
+function camFrac(sc, id, ex, px, py) { const [cx, cy] = camPos(sc, id, ex); return visFrom(sc, cx, cy, px, py); }
+function isSeen(sc, ex, px, py) {   // all / any of the selected cameras meet their thresholds
+  const cams = activeCams(sc);
+  if (!cams.length) return false;
+  const ok = (c) => camFrac(sc, c.id, ex, px, py) >= sc.camTh[c.id];
+  return sc.seenRule === "all" ? cams.every(ok) : cams.some(ok);
 }
 
 function pedStopY(sc) { return -(sc.egoW / 2 + sc.r + sc.stopMargin); }
@@ -456,9 +551,13 @@ function ttcFlagTime(sc) {
 
 // first instant the pedestrian is seen on the no-brake trajectories (scan + bisection)
 function firstSeen(sc, kin, T, h) {
+  const cams = activeCams(sc);
+  if (!cams.length) return null;
   const seen = (t) => isSeen(sc, kin.ego(t)[0], sc.ad, kin.ped(t)[0]);
   if (seen(0)) return 0;
-  if (sc.v0 > 0) T = Math.min(T, Math.max(0, (sc.ad - sc.camX) / sc.v0) + h);
+  // a camera cannot see behind itself: "all" ends when the rearmost selected camera passes the pedestrian, "any" the frontmost
+  const xs = cams.map((c) => camPos(sc, c.id, 0)[0]), xCut = sc.seenRule === "all" ? Math.min(...xs) : Math.max(...xs);
+  if (sc.v0 > 0) T = Math.min(T, Math.max(0, (sc.ad - xCut) / sc.v0) + h);
   const n = Math.floor(T / h + 1e-9);
   let prev = 0;
   for (let k = 1; k <= n + 1; k++) {
@@ -498,17 +597,24 @@ function makeKin(sc, tb, tHit) {
 
 function solve(sc, opts = {}) {
   const T = sc.T, hl = sc.egoL / 2, hw = sc.egoW / 2, coarse = !!opts.coarse;
-  let tTtc = ttcFlagTime(sc);
-  if (tTtc != null && tTtc > T) tTtc = null;
-  let tSeen = null, tTrig = tTtc;
-  if (sc.sensing) {
-    tSeen = firstSeen(sc, makeKin(sc, Infinity, null), T, coarse ? 2e-3 : 1e-3);
-    if (tTtc != null) {
-      tTrig = tSeen == null ? null : Math.max(tTtc, tSeen + sc.percDelay);
-      if (tTrig != null && tTrig > T) tTrig = null;
+  // opts.latch carries AEB state that latched before t = 0 (restart from a frame state; times <= 0)
+  const L = opts.latch || {}, override = L.cmdAt != null;
+  let tTtc, tSeen = null, tTrig, tb;
+  if (override) {
+    tTtc = L.ttcAt; tSeen = L.seenAt; tTrig = L.cmdAt; tb = Math.max(0, tTrig + sc.brakeDelay);
+  } else {
+    tTtc = L.ttcAt != null && sc.aeb ? L.ttcAt : ttcFlagTime(sc);
+    if (tTtc != null && tTtc > T) tTtc = null;
+    tTrig = tTtc;
+    if (sc.sensing) {
+      tSeen = L.seenAt != null ? L.seenAt : firstSeen(sc, makeKin(sc, Infinity, null), T, coarse ? 2e-3 : 1e-3);
+      if (tTtc != null) {
+        tTrig = tSeen == null ? null : Math.max(tTtc, tSeen + sc.percDelay);
+        if (tTrig != null && tTrig > T) tTrig = null;
+      }
     }
+    tb = tTrig == null ? Infinity : Math.max(0, tTrig + sc.brakeDelay);
   }
-  const tb = tTrig == null ? Infinity : tTrig + sc.brakeDelay;
   const kin = makeKin(sc, tb, null);
   const clr = (t) => sdBox(sc.ad, kin.ped(t)[0], sc.r, kin.ego(t)[0], 0, hl, hw);
   let tHit = null, minClr = Infinity;
@@ -527,7 +633,7 @@ function solve(sc, opts = {}) {
       prev = t;
     }
   }
-  if (tHit != null && tTrig != null && tHit < tTrig) tTrig = null;
+  if (tHit != null && tTrig != null && tHit < tTrig && !override) tTrig = null;
   if (tHit != null && tTtc != null && tHit < tTtc) tTtc = null;
   const out = { sc, tTtc, tSeen, tTrig, tb: tTrig == null ? null : tb, tHit, minClr, collision: tHit != null };
   if (tHit != null) {
@@ -554,7 +660,7 @@ function solve(sc, opts = {}) {
     return { ex, ev, px, py, braking: tbPost !== Infinity && t >= tbPost && ev > 0 };
   };
   // dense log for traces; in TTC-only mode "first seen" is read off this log (info only)
-  const N = Math.round(out.tEnd / 1e-3), log = { t: [], v: [], ttc: [], v1: [], v4: [] };
+  const N = Math.round(out.tEnd / 1e-3), log = { t: [], v: [], ttc: [], c_ws: [], c_bp: [], c_fl: [], c_fr: [] };
   out.tVis = sc.sensing ? tSeen : null;
   for (let k = 0; k <= N; k++) {
     const t = k * 1e-3, s = out.state(t);
@@ -562,8 +668,7 @@ function solve(sc, opts = {}) {
     if (!sc.sensing && out.tVis == null && isSeen(sc, s.ex, s.px, s.py)) out.tVis = t;
     if (k % 5 === 0) {
       log.t.push(t); log.v.push(s.ev * 3.6); log.ttc.push(1000 * gap / Math.max(s.ev, 0.1));
-      log.v1.push(100 * visFrom(sc, cam1X(sc, s.ex), s.px, s.py));
-      log.v4.push(sc.cam4 ? 100 * visFrom(sc, cam4X(sc, s.ex), s.px, s.py) : NaN);
+      for (const c of CAMS) log["c_" + c.id].push(sc.camOn[c.id] ? 100 * camFrac(sc, c.id, s.ex, s.px, s.py) : NaN);
     }
   }
   out.log = log;
@@ -577,7 +682,8 @@ function readTheme() {
   TH = { ink: css("--ink"), muted: css("--muted"), line: css("--line"), grid: css("--plot-grid"),
          accent: css("--accent"), ego: css("--ego"), ped: css("--ped"), good: css("--good"),
          bad: css("--bad"), trig: css("--trig"), vis: css("--vis"), panel: css("--panel"),
-         fDisp: css("--f-display"), fMono: css("--f-mono") };
+         fDisp: css("--f-display"), fMono: css("--f-mono"),
+         fl: { none: css("--flag-none"), low: css("--flag-low"), mod: css("--flag-mod"), high: css("--flag-high") } };
 }
 
 function fitCanvas(cv) {
@@ -614,17 +720,17 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 // Shadow cone the bus casts for a camera at (cx, 0)
-function shadowCone(ctx, V, sc, cx, fill) {
+function shadowCone(ctx, V, sc, cx, cy, fill) {
   const bx = sc.ad - sc.busOff, by = sc.busLat, hx = sc.busL / 2, hy = sc.busW / 2;
   const cs = [[bx - hx, by - hy], [bx + hx, by - hy], [bx + hx, by + hy], [bx - hx, by + hy]];
-  const ang = cs.map(([x, y]) => Math.atan2(y, x - cx));
+  const ang = cs.map(([x, y]) => Math.atan2(y - cy, x - cx));
   let i0 = 0, i1 = 0;
   ang.forEach((a, i) => { if (a < ang[i0]) i0 = i; if (a > ang[i1]) i1 = i; });
   const far = 300;
   ctx.fillStyle = fill; ctx.beginPath();
   ctx.moveTo(V.X(cs[i0][0]), V.Y(cs[i0][1]));
-  ctx.lineTo(V.X(cx + Math.cos(ang[i0]) * far), V.Y(Math.sin(ang[i0]) * far));
-  ctx.lineTo(V.X(cx + Math.cos(ang[i1]) * far), V.Y(Math.sin(ang[i1]) * far));
+  ctx.lineTo(V.X(cx + Math.cos(ang[i0]) * far), V.Y(cy + Math.sin(ang[i0]) * far));
+  ctx.lineTo(V.X(cx + Math.cos(ang[i1]) * far), V.Y(cy + Math.sin(ang[i1]) * far));
   ctx.lineTo(V.X(cs[i1][0]), V.Y(cs[i1][1])); ctx.closePath(); ctx.fill();
 }
 
@@ -791,9 +897,12 @@ function drawCar(ctx, V, sc, s) {
   roundRect(ctx, x + 0.02 * k, y + 0.7 * Wd, 0.14 * k, 0.24 * Wd, 0.05 * k); ctx.fill();
   ctx.shadowBlur = 0;
   // camera markers
-  const cam = (cx, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(V.X(cx), V.Y(0), Math.max(2.5, 0.13 * k), 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); };
-  cam(cam1X(sc, s.ex), "#22d3ee");
-  if (sc.cam4) cam(cam4X(sc, s.ex), "#f472b6");
+  for (const c of CAMS) {   // filled = selected, hollow = not used
+    const [cx, cy] = camPos(sc, c.id, s.ex), on = sc.camOn[c.id];
+    ctx.beginPath(); ctx.arc(V.X(cx), V.Y(cy), Math.max(2.5, 0.13 * k), 0, 7);
+    if (on) { ctx.fillStyle = c.col; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); }
+    else { ctx.strokeStyle = c.col; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = 1; }
+  }
 }
 
 function drawPed(ctx, V, sc, s, t, hit) {
@@ -833,8 +942,7 @@ function drawWorld(ctx, V, res, t, s, opt) {
   const sc = res.sc, hl = sc.egoL / 2;
   const { roadTop, roadBot } = drawRoad(ctx, V, sc);
   // blind zones from the active cameras
-  shadowCone(ctx, V, sc, cam1X(sc, s.ex), "rgba(4,8,14,0.34)");
-  if (sc.cam4) shadowCone(ctx, V, sc, cam4X(sc, s.ex), "rgba(4,8,14,0.16)");
+  activeCams(sc).forEach((c, i) => { const [cx, cy] = camPos(sc, c.id, s.ex); shadowCone(ctx, V, sc, cx, cy, i === 0 ? "rgba(4,8,14,0.30)" : "rgba(4,8,14,0.13)"); });
   drawBus(ctx, V, sc);
   // event markers: ego front position at TTC <= threshold, first seen, AEB brake command
   const evs = [];
@@ -845,7 +953,8 @@ function drawWorld(ctx, V, res, t, s, opt) {
     evs.push({ t: te, label, col });
   };
   addEv(res.tTtc, `TTC ≤ ${sc.ttcThr} ms`, "#f2b418");
-  addEv(res.tVis, sc.cam4 ? "SEEN (both cams)" : "SEEN", "#3ef0a0");
+  const nCam = activeCams(sc).length;
+  addEv(res.tVis, nCam > 1 ? `SEEN (${sc.seenRule} ${nCam} cams)` : "SEEN", "#3ef0a0");
   addEv(res.tTrig, "AEB BRAKE", "#c4b0ff");
   evs.sort((a, b) => a.t - b.t).forEach((e, i) => {
     const xf = V.X(res.kin.ego(e.t)[0] + hl);
@@ -863,14 +972,14 @@ function drawWorld(ctx, V, res, t, s, opt) {
     }
   });
   // sightlines
-  const f1 = visFrom(sc, cam1X(sc, s.ex), s.px, s.py), f4 = sc.cam4 ? visFrom(sc, cam4X(sc, s.ex), s.px, s.py) : 0;
-  const ray = (cx, ok, dash) => {
-    ctx.strokeStyle = ok ? "#3ef0a0" : "#ff6a5c"; ctx.lineWidth = 1.6; ctx.setLineDash(dash);
-    ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.moveTo(V.X(cx), V.Y(0)); ctx.lineTo(V.X(s.px), V.Y(s.py)); ctx.stroke();
+  const fr = {};
+  for (const c of activeCams(sc)) {
+    const [cx, cy] = camPos(sc, c.id, s.ex), f = visFrom(sc, cx, cy, s.px, s.py);
+    fr[c.id] = f;
+    ctx.strokeStyle = f >= sc.camTh[c.id] ? "#3ef0a0" : "#ff6a5c"; ctx.lineWidth = 1.6; ctx.setLineDash(c.dash);
+    ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.moveTo(V.X(cx), V.Y(cy)); ctx.lineTo(V.X(s.px), V.Y(s.py)); ctx.stroke();
     ctx.globalAlpha = 1; ctx.setLineDash([]);
-  };
-  ray(cam1X(sc, s.ex), f1 >= sc.th1, []);
-  if (sc.cam4) ray(cam4X(sc, s.ex), f4 >= sc.th4, [5, 4]);
+  }
   drawCar(ctx, V, sc, s);
   const hit = res.collision && t >= res.tHit;
   drawPed(ctx, V, sc, s, t, hit);
@@ -880,7 +989,7 @@ function drawWorld(ctx, V, res, t, s, opt) {
     for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? R * 0.45 : R; ctx.lineTo(V.X(cx) + rr * Math.cos(a), V.Y(cy) + rr * Math.sin(a)); }
     ctx.closePath(); ctx.fillStyle = "rgba(255,225,77,0.9)"; ctx.fill(); ctx.strokeStyle = "#ff2d2d"; ctx.lineWidth = 2; ctx.stroke();
   }
-  return { f1, f4 };
+  return fr;
 }
 
 function makeView(W, H, xMin, xMax, yTop, yBot, ox0 = 0, oy0 = 0) {
@@ -891,22 +1000,22 @@ function makeView(W, H, xMin, xMax, yTop, yBot, ox0 = 0, oy0 = 0) {
 
 function drawImpactTag(ctx, V, res, t, W, H) {
   if (!res.collision || t < res.tHit) return;
-  const [cx, cy] = res.contact, r = res.injury, eta = +$("i_eta").value;
+  const [cx, cy] = res.contact, r = res.injury, f = r ? flagOf(true, r.pjoint) : null;
   const l1 = `IMPACT ${(res.vImp * 3.6).toFixed(2)} km/h`;
-  const l2 = r ? `injury risk ${pct(r.pjoint)} % · ${r.pjoint >= eta ? "HIGH" : "LOW"}` : (INJ.ready ? "" : "injury risk loading…");
+  const l2 = r ? `injury risk ${pct(r.pjoint)} % · ${FLAG_SHORT[f]}` : (INJ.ready ? "" : "injury risk loading…");
   ctx.font = `700 14px ${TH.fDisp}`; const w1 = ctx.measureText(l1).width;
   ctx.font = `600 12px ${TH.fMono}`; const w2 = l2 ? ctx.measureText(l2).width : 0;
   const bw = Math.max(w1, w2) + 22, bh = l2 ? 44 : 26;
   let x = V.X(cx) + 18, y = V.Y(cy) - bh - 16;
   if (x + bw > W - 8) x = V.X(cx) - bw - 18;
   x = Math.max(8, x); y = Math.min(Math.max(8, y), H - bh - 8);
-  const hi = r && r.pjoint >= eta;
-  ctx.strokeStyle = hi ? "#ff5c50" : "#ffe14d"; ctx.lineWidth = 1.5;
+  const col = f ? SCENE_FLAG[f] : "#ffe14d";
+  ctx.strokeStyle = col; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(V.X(cx), V.Y(cy)); ctx.lineTo(x + (x > V.X(cx) ? 0 : bw), y + bh / 2); ctx.stroke();
   roundRect(ctx, x, y, bw, bh, 7); ctx.fillStyle = "rgba(10,12,15,0.88)"; ctx.fill(); ctx.stroke();
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
   ctx.font = `700 14px ${TH.fDisp}`; ctx.fillStyle = "#ffe14d"; ctx.fillText(l1, x + 11, y + 14);
-  if (l2) { ctx.font = `600 12px ${TH.fMono}`; ctx.fillStyle = hi ? "#ff8a80" : "#9fe3c1"; ctx.fillText(l2, x + 11, y + 31); }
+  if (l2) { ctx.font = `600 12px ${TH.fMono}`; ctx.fillStyle = col; ctx.fillText(l2, x + 11, y + 31); }
 }
 
 function drawScene(res, t) {
@@ -920,7 +1029,7 @@ function drawScene(res, t) {
     xMin = -hl - 3; xMax = Math.max(sc.ad + 6, res.kin.ego(res.tEnd)[0] + hl + 3);
   }
   const V = makeView(W, H, xMin, xMax, yTop, yBot);
-  const { f1, f4 } = drawWorld(ctx, V, res, t, s, { labels: true });
+  const fr = drawWorld(ctx, V, res, t, s, { labels: true });
 
   // HUD
   const gap = (s.px - s.ex) - (hl + sc.r), ttc = 1000 * gap / Math.max(s.ev, 0.1);
@@ -934,8 +1043,8 @@ function drawScene(res, t) {
     `t        ${(t * 1000).toFixed(0).padStart(6)} ms`,
     `v_ego    ${(s.ev * 3.6).toFixed(2).padStart(6)} km/h`,
     `TTC      ${gap > 0 ? ttc.toFixed(0).padStart(6) : "     —"} ms`,
-    `windsh.  ${(f1 * 100).toFixed(0).padStart(5)} %`,
-    sc.cam4 ? `bumper   ${(f4 * 100).toFixed(0).padStart(5)} %` : `bumper       off`,
+    ...activeCams(sc).map((c) => `${c.short.padEnd(8)} ${(fr[c.id] * 100).toFixed(0).padStart(5)} %`),
+    ...(activeCams(sc).length ? [] : ["cameras      none"]),
     `ped seen ${seenNow ? "   yes" : "    no"}`,
   ];
   if (hit && res.injury) lines.push(`pjoint   ${pct(res.injury.pjoint).padStart(6)} %`);
@@ -947,13 +1056,16 @@ function drawScene(res, t) {
   ctx.fillStyle = hit ? "#ff6a5c" : status === "AEB BRAKING" ? "#f2b418" : status.startsWith("TTC LOW") ? "#ffb070" : "#9fe3c1";
   ctx.fillText(status, 20, 22 + 18 * lines.length);
   drawImpactTag(ctx, V, res, t, W, H);
+  drawRiskFlag(ctx, V, res, t, W, H);
   // camera legend
   ctx.font = `500 11px ${TH.fMono}`; ctx.textBaseline = "middle";
   const ly = H - 16;
   const dot = (x, col, txt) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, ly, 4, 0, 7); ctx.fill(); ctx.fillStyle = "#e8ecf0"; ctx.fillText(txt, x + 8, ly); };
-  ctx.fillStyle = "rgba(10,12,15,0.7)"; roundRect(ctx, 10, ly - 11, sc.cam4 ? 262 : 140, 22, 6); ctx.fill();
-  dot(20, "#22d3ee", "windshield cam");
-  if (sc.cam4) dot(146, "#f472b6", "bumper cam (dashed)");
+  const leg = activeCams(sc), lw = leg.map((c) => ctx.measureText(c.name).width + 26);
+  if (leg.length) {
+    ctx.fillStyle = "rgba(10,12,15,0.7)"; roundRect(ctx, 10, ly - 11, lw.reduce((a, b) => a + b, 0) + 12, 22, 6); ctx.fill();
+    let x = 20; leg.forEach((c, i) => { dot(x, c.col, c.name); x += lw[i]; });
+  }
   return V.k;
 }
 
@@ -969,6 +1081,7 @@ function drawZoom(res, t, kMain) {
   const V = makeView(W, H, Z.x0, Z.x1, Z.y0, Z.y1);
   drawWorld(ctx, V, res, t, res.state(t), { labels: false });
   drawImpactTag(ctx, V, res, t, W, H);
+  drawRiskFlag(ctx, V, res, t, W, H);
   const txt = `CLOSE-UP ×${(V.k / kMain).toFixed(1)}`;
   ctx.font = `600 11.5px ${TH.fMono}`;
   ctx.fillStyle = "rgba(10,12,15,0.75)"; roundRect(ctx, 10, 10, ctx.measureText(txt).width + 18, 22, 6); ctx.fill();
@@ -1107,42 +1220,67 @@ function injuryInputsFor(res, P) {
   return { vPed, off };
 }
 
-const pct = (p) => (p * 100 < 0.1 && p > 0 ? "<0.1" : (p * 100).toFixed(1));
-function riskPill(el, r, eta, small) {
-  const base = "pill" + (small ? " sm" : "");
-  if (!INJ.ready) { el.textContent = INJ.error ? "N/A" : "LOADING"; el.className = base + " idle"; return; }
-  if (!r) { el.textContent = "NO COLLISION"; el.className = base + " clear"; return; }
-  const hi = r.pjoint >= eta;
-  el.textContent = hi ? "HIGH RISK" : "LOW RISK"; el.className = base + (hi ? " hit" : " clear");
+
+// ------------------------------------------------------------ risk-flag helpers ----
+const FLAG_TXT = { none: "NO COLLISION", low: "LOW RISK", mod: "MODERATE RISK", high: "HIGH RISK" };
+const FLAG_SHORT = { none: "NO COLLISION", low: "LOW", mod: "MODERATE", high: "HIGH" };
+const SCENE_FLAG = { none: "#22c55e", low: "#facc15", mod: "#fb923c", high: "#ef4444" };   // scene keeps fixed colours
+function riskThr() { const mod = +$("i_eta").value; return { mod, high: Math.max(mod, +$("i_high").value) }; }
+function flagOf(collision, pj) {
+  if (!collision) return "none";
+  if (pj == null) return null;
+  const T = riskThr();
+  return pj >= T.high ? "high" : pj >= T.mod ? "mod" : "low";
 }
+function bandText(pj) {
+  const T = riskThr(), f = flagOf(true, pj);
+  return f === "high" ? `high band (≥ ${T.high.toFixed(2)})` : f === "mod" ? `moderate band (${T.mod.toFixed(2)}–${T.high.toFixed(2)})` : `low band (< ${T.mod.toFixed(2)})`;
+}
+function flagPill(el, f, small) {
+  const base = "pill" + (small ? " sm" : "");
+  if (f == null) { el.textContent = INJ.error ? "N/A" : "LOADING"; el.className = base + " idle"; return; }
+  el.textContent = FLAG_TXT[f]; el.className = base + " f-" + f;
+}
+function renderFlagLegend() {
+  const T = riskThr(), sw = (k) => `<i style="background:var(--flag-${k})"></i>`;
+  $("flaglegend").innerHTML =
+    `${sw("none")}<span>No collision</span><span class="r">no contact</span>` +
+    `${sw("low")}<span>Low</span><span class="r">pjoint &lt; ${T.mod.toFixed(2)}</span>` +
+    `${sw("mod")}<span>Moderate</span><span class="r">${T.mod.toFixed(2)} – ${T.high.toFixed(2)}</span>` +
+    `${sw("high")}<span>High</span><span class="r">≥ ${T.high.toFixed(2)}</span>`;
+}
+
+const pct = (p) => (p * 100 < 0.1 && p > 0 ? "<0.1" : (p * 100).toFixed(1));
+
 function updateInjury(res) {
-  const P = injuryParamsFromUI();
+  const P = injuryParamsFromUI(), T = riskThr();
   $("i_off").disabled = P.offContact; $("n_i_off").disabled = P.offContact;
   $("h_i_off").textContent = P.offContact
     ? (res.collision ? `Using ${res.contact[1].toFixed(2)} m from the contact point.` : "Using the contact point (no contact in this case).")
     : "Lateral impact location on the vehicle front.";
   if (!INJ.ready) {
     $("i_pj").textContent = "—"; $("r_inj").textContent = "—";
-    riskPill($("i_pill"), null, P.eta); riskPill($("r_inj_pill"), null, P.eta, true);
+    flagPill($("i_pill"), res.collision ? null : "none"); flagPill($("r_inj_pill"), res.collision ? null : "none", true);
     $("i_note").textContent = INJ.error || "Loading injury model…"; $("r_inj_d").textContent = "";
     return;
   }
   const { vPed, off } = injuryInputsFor(res, P);
   const r = res.collision ? injuryPredict(res.vImp * 3.6, vPed, P, off) : null;
   res.injury = r;
+  const f = flagOf(res.collision, r ? r.pjoint : 0);
   const val = r ? `${pct(r.pjoint)}<small>%</small>` : `0<small>%</small>`;
   $("i_pj").innerHTML = val; $("r_inj").innerHTML = val;
-  riskPill($("i_pill"), r, P.eta); riskPill($("r_inj_pill"), r, P.eta, true);
+  flagPill($("i_pill"), f); flagPill($("r_inj_pill"), f, true);
   const rows = [["Head", r && r.head], ["Chest", r && r.chest], ["Femur", r && r.femur], ["Tibia", r && r.tibia]];
   $("i_bars").innerHTML = rows.map(([n, v]) => {
-    const x = v || 0;
-    return `<span>${n}</span><span class="bar"><i class="${x >= P.eta ? "hi" : ""}" style="width:${Math.max(x * 100, x > 0 ? 1 : 0)}%"></i></span><span class="v">${pct(x)} %</span>`;
+    const x = v || 0, cls = x > 0 ? "f-" + flagOf(true, x) : "";
+    return `<span>${n}</span><span class="bar"><i class="${cls}" style="width:${Math.max(x * 100, x > 0 ? 1 : 0)}%"></i></span><span class="v">${pct(x)} %</span>`;
   }).join("");
-  $("r_inj_d").innerHTML = r ? `pjoint at ${(res.vImp * 3.6).toFixed(1)} km/h<br>η = ${P.eta.toFixed(2)}` : "no contact";
+  $("r_inj_d").innerHTML = r ? `pjoint at ${(res.vImp * 3.6).toFixed(1)} km/h<br>${bandText(r.pjoint)}` : "no contact";
   const notes = [];
   if (!r) notes.push("No contact, so no injury.");
   else {
-    notes.push(`Impact at <b>${(res.vImp * 3.6).toFixed(2)} km/h</b>; pedestrian speed in the model ${(vPed / 3.6).toFixed(2)} m/s. High risk means pjoint ≥ η = ${P.eta.toFixed(2)}.`);
+    notes.push(`Impact at <b>${(res.vImp * 3.6).toFixed(2)} km/h</b>; pedestrian speed in the model ${(vPed / 3.6).toFixed(2)} m/s. Bands: low below ${T.mod.toFixed(2)}, moderate to ${T.high.toFixed(2)}, high above.`);
     const ood = outOfDomain(r.x, r.idx);
     if (ood.length) notes.push(`<span class="warn">Outside the GP's training range: ${ood.join(", ")}. The model extrapolates here, so treat the number with care.</span>`);
     if (res.face === "side" || res.face === "rear")
@@ -1153,18 +1291,24 @@ function updateInjury(res) {
 }
 
 function drawRiskCurve(res, P, vPed, off) {
-  const cv = $("c_risk"), { ctx, W, H } = fitCanvas(cv);
+  const cv = $("c_risk"), { ctx, W, H } = fitCanvas(cv), T = riskThr();
   const m = { l: 42, r: 12, t: 22, b: 30 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
   const vMax = Math.max(80, Math.ceil(res.sc.vkmh / 10) * 10);
   const X = (v) => m.l + v / vMax * pw, Y = (p) => m.t + (1 - p) * ph;
   ctx.clearRect(0, 0, W, H);
   ctx.font = `600 13px ${TH.fDisp}`; ctx.fillStyle = TH.ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   ctx.fillText("pjoint vs impact speed (current inputs)", m.l, 14);
+  // risk bands
+  [[0, T.mod, TH.fl.low], [T.mod, T.high, TH.fl.mod], [T.high, 1, TH.fl.high]].forEach(([a, b, c]) => {
+    ctx.fillStyle = c; ctx.globalAlpha = 0.1; ctx.fillRect(m.l, Y(b), pw, Y(a) - Y(b));
+  });
+  ctx.globalAlpha = 1;
   const idx = VTYPE[P.vtype] * 2 + (P.sex === "F" ? 1 : 0), d = INJ.domain && INJ.domain[idx];
-  if (d) {  // shade impact speeds outside the GP's training range
-    ctx.fillStyle = TH.grid;
+  if (d) {  // hatch impact speeds outside the GP's training range
+    ctx.fillStyle = TH.grid; ctx.globalAlpha = 0.7;
     if (d.min[5] > 0) ctx.fillRect(X(0), m.t, X(Math.min(d.min[5], vMax)) - X(0), ph);
     if (d.max[5] < vMax) ctx.fillRect(X(d.max[5]), m.t, X(vMax) - X(d.max[5]), ph);
+    ctx.globalAlpha = 1;
   }
   ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted; ctx.strokeStyle = TH.grid; ctx.lineWidth = 1;
   for (const p of [0, 0.25, 0.5, 0.75, 1]) {
@@ -1174,21 +1318,22 @@ function drawRiskCurve(res, P, vPed, off) {
   ctx.textAlign = "center"; ctx.textBaseline = "top";
   for (const v of niceTicks(0, vMax, 5)) ctx.fillText(v, X(v), H - m.b + 5);
   ctx.fillText("impact speed [km/h]", m.l + pw / 2, H - 13);
-  ctx.strokeStyle = TH.bad; ctx.setLineDash([4, 4]);
-  ctx.beginPath(); ctx.moveTo(m.l, Y(P.eta)); ctx.lineTo(W - m.r, Y(P.eta)); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = TH.bad; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(`η = ${P.eta.toFixed(2)}`, W - m.r - 2, Y(P.eta) - 2);
+  for (const [y, c, lab] of [[T.mod, TH.fl.mod, "moderate"], [T.high, TH.fl.high, "high"]]) {
+    ctx.strokeStyle = c; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(m.l, Y(y)); ctx.lineTo(W - m.r, Y(y)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = c; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(`${lab} ${y.toFixed(2)}`, W - m.r - 2, Y(y) - 2);
+  }
   const t = riskTable(P, vPed, off);
   ctx.beginPath();
-  for (let k = 0; k * 0.5 <= vMax; k++) { const x = X(k * 0.5), y = Y(t[k]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  for (let k = 0; k * 0.5 <= vMax; k++) { const x = X(k * 0.5), y = Y(t[k]); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
   ctx.strokeStyle = TH.ego; ctx.lineWidth = 2.2; ctx.stroke();
   if (res.injury) {
-    const v = res.vImp * 3.6, p = res.injury.pjoint;
+    const v = res.vImp * 3.6, p = res.injury.pjoint, f = flagOf(true, p);
     ctx.strokeStyle = TH.ink; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(X(v), Y(0)); ctx.lineTo(X(v), Y(p)); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = p >= P.eta ? TH.bad : TH.ego; ctx.beginPath(); ctx.arc(X(v), Y(p), 5, 0, 7); ctx.fill();
+    ctx.fillStyle = TH.fl[f]; ctx.beginPath(); ctx.arc(X(v), Y(p), 5.5, 0, 7); ctx.fill();
     ctx.strokeStyle = TH.panel; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = TH.ink; ctx.font = `600 12px ${TH.fMono}`; ctx.textBaseline = "bottom";
-    ctx.textAlign = X(v) > W - 150 ? "right" : "left";
-    ctx.fillText(`${v.toFixed(1)} km/h → ${pct(p)} %`, X(v) + (ctx.textAlign === "left" ? 8 : -8), Y(p) - 6);
+    ctx.textAlign = X(v) > W - 170 ? "right" : "left";
+    ctx.fillText(`${v.toFixed(1)} km/h → ${pct(p)} % ${FLAG_SHORT[f].toLowerCase()}`, X(v) + (ctx.textAlign === "left" ? 8 : -8), Y(p) - 6);
   }
 }
 
@@ -1207,7 +1352,7 @@ async function loadInjuryModel() {
     INJ.error = "Couldn't load the injury model parameters (injury_gp.json), so injury risk is unavailable.";
   }
   syncUI();
-  if (RES) { updateInjury(RES); drawAll(); if ($("sweepColor").value === "risk" && SW.grid) drawSweep(scenarioFromUI()); }
+  if (RES) { updateInjury(RES); computeDecisions(RES); drawAll(); if ($("sweepColor").value === "risk" && SW.grid) drawSweep(scenarioFromUI()); }
 }
 
 // ------------------------------------------------------------------ sweep ----
@@ -1229,20 +1374,19 @@ function heat(u) {
 }
 function drawSweep(sc) {
   const cv = $("sweep"), { ctx, W, H } = fitCanvas(cv);
-  const m = { l: 46, r: 70, t: 10, b: 38 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const flagMode = $("sweepColor").value === "risk" && INJ.ready;
+  const m = { l: 46, r: flagMode ? 112 : 70, t: 10, b: 38 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
   const nx = SW.vs.length, ny = SW.ds.length, cw = pw / nx, ch = ph / ny;
   ctx.clearRect(0, 0, W, H);
-  const riskMode = $("sweepColor").value === "risk" && INJ.ready;
-  let cellVal = (c) => c.v / SW.vmax, top = SW.vmax, P = null;
-  if (riskMode) {
-    P = injuryParamsFromUI();
-    const vPed = P.pedMode === "fixed" ? FIXED_PED_KMH : sc.vp * 3.6;
+  let fill = (c) => (c == null ? TH.grid : heat(c.v / SW.vmax));
+  if (flagMode) {
+    const P = injuryParamsFromUI(), vPed = P.pedMode === "fixed" ? FIXED_PED_KMH : sc.vp * 3.6;
     const t = P.offContact ? null : riskTable(P, vPed, P.offset);
-    cellVal = (c) => (t ? riskInterp(t, c.v) : injuryPredict(c.v, vPed, P, c.y).pjoint);
-    top = 1;
+    const pj = (c) => (t ? riskInterp(t, c.v) : injuryPredict(c.v, vPed, P, c.y).pjoint);
+    fill = (c) => TH.fl[c == null ? "none" : flagOf(true, pj(c))];
   }
   SW.grid.forEach((row, j) => row.forEach((val, i) => {
-    ctx.fillStyle = val == null ? TH.grid : heat(cellVal(val));
+    ctx.fillStyle = fill(val);
     ctx.fillRect(m.l + i * cw, m.t + (ny - 1 - j) * ch, Math.ceil(cw) + 0.5, Math.ceil(ch) + 0.5);
   }));
   ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted;
@@ -1258,20 +1402,24 @@ function drawSweep(sc) {
     ctx.strokeStyle = TH.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, Math.min(cw, ch) * 0.55), 0, 7); ctx.stroke();
   }
   const bx = W - m.r + 16, bw = 12;
-  for (let k = 0; k < ph; k++) { ctx.fillStyle = heat(1 - k / ph); ctx.fillRect(bx, m.t + k, bw, 1.5); }
-  ctx.fillStyle = TH.muted; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  niceTicks(0, top, 4).forEach((v) => ctx.fillText(v, bx + bw + 4, m.t + (1 - v / top) * ph));
-  if (riskMode) {  // η tick on the colour bar
-    const ye = m.t + (1 - P.eta) * ph;
-    ctx.strokeStyle = TH.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx - 4, ye); ctx.lineTo(bx + bw + 2, ye); ctx.stroke();
-    ctx.fillStyle = TH.ink; ctx.textAlign = "right"; ctx.fillText("η", bx - 6, ye);
-    ctx.textAlign = "left";
+  if (flagMode) {   // discrete legend
+    const T = riskThr();
+    [["high", "high", `≥ ${T.high.toFixed(2)}`], ["mod", "moderate", `${T.mod.toFixed(2)}–${T.high.toFixed(2)}`],
+     ["low", "low", `< ${T.mod.toFixed(2)}`], ["none", "no collision", ""]].forEach(([k, lab, rng], i) => {
+      const y = m.t + 4 + i * 38;
+      ctx.fillStyle = TH.fl[k]; ctx.fillRect(bx, y, bw, bw);
+      ctx.fillStyle = TH.ink; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(lab, bx + bw + 6, y);
+      ctx.fillStyle = TH.muted; ctx.fillText(rng, bx + bw + 6, y + 14);
+    });
+  } else {
+    for (let k = 0; k < ph; k++) { ctx.fillStyle = heat(1 - k / ph); ctx.fillRect(bx, m.t + k, bw, 1.5); }
+    ctx.fillStyle = TH.muted; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    niceTicks(0, SW.vmax, 4).forEach((v) => ctx.fillText(v, bx + bw + 4, m.t + (1 - v / SW.vmax) * ph));
+    ctx.textBaseline = "bottom"; ctx.fillText("km/h", bx - 2, Math.max(10, m.t - 1));
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = TH.grid; ctx.fillRect(bx, H - m.b + 8, bw, 10);
+    ctx.fillStyle = TH.muted; ctx.fillText("no hit", bx - 2, H - 12);
   }
-  ctx.fillStyle = TH.muted; ctx.textBaseline = "bottom";
-  ctx.fillText(riskMode ? "pjoint" : "km/h", bx - 2, m.t - 1 > 10 ? m.t - 1 : 10);
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = TH.grid; ctx.fillRect(bx, H - m.b + 8, bw, 10);
-  ctx.fillStyle = TH.muted; ctx.fillText("no hit", bx - 2, H - 12);
   cv._geom = { m, cw, ch, nx, ny };
 }
 $("sweep").addEventListener("click", (e) => {
@@ -1281,6 +1429,203 @@ $("sweep").addEventListener("click", (e) => {
   if (i < 0 || i >= g.nx || j < 0 || j >= g.ny) return;
   $("v").value = SW.vs[i]; $("d").value = SW.ds[j]; recompute(false);
 });
+
+// -------------------------------------------------------------- risk flags ----
+// At each 10 ms frame the car measures its state (true state + optional Gaussian noise on
+// dx, dy, v_ego, v_ped), predicts the rest of the trajectory from that measurement alone
+// (closed form, injury model included) and shows the outcome as a flag: none / low / moderate / high.
+function frameState(res, t) {
+  const sc = res.sc, s = res.state(t);
+  const past = (x) => (x != null && x <= t + 1e-12 ? x : null);
+  return { t, dx: s.px - s.ex, dy: s.py, v: s.ev, vp: sc.vp, delayLeft: Math.max(0, sc.pedDelay - t),
+           ttcAt: past(res.tTtc), seenAt: past(res.tSeen), cmdAt: past(res.tTrig) };
+}
+function predictFromState(sc, st) {
+  const sub = Object.assign({}, sc, { v0: st.v, vkmh: st.v * 3.6, vp: st.vp, ad: st.dx, pedLat: Math.max(st.dy, pedStopY(sc)),
+                                      pedDelay: st.delayLeft, T: Math.max(0, sc.T - st.t) });
+  const rel = (x) => (x == null ? null : x - st.t);
+  return solve(sub, { coarse: true, latch: { ttcAt: rel(st.ttcAt), seenAt: rel(st.seenAt), cmdAt: rel(st.cmdAt) } });
+}
+
+// seeded noise: mulberry32 PRNG + Box-Muller, 4 standard normals per frame (same in physics_sim/predictor.py)
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function frameNoise(seed, k) {
+  const r = mulberry32((seed * 0x9E3779B1 + k * 0x85EBCA77) >>> 0), z = [];
+  while (z.length < 4) {
+    const u1 = Math.max(r(), 1e-12), u2 = r(), R = Math.sqrt(-2 * Math.log(u1));
+    z.push(R * Math.cos(2 * Math.PI * u2), R * Math.sin(2 * Math.PI * u2));
+  }
+  return z;
+}
+const FRAME_DT = 0.01;
+function noiseCfg() {
+  return { on: $("nz_on").checked, seed: Math.max(0, Math.floor(+$("nz_seed").value || 0)),
+           dx: +$("nz_dx").value, dy: +$("nz_dy").value, v: +$("nz_v").value / 3.6, vp: +$("nz_vp").value };
+}
+function measure(st, k, N) {
+  if (!N.on) return st;
+  const z = frameNoise(N.seed, k);
+  return Object.assign({}, st, { dx: st.dx + N.dx * z[0], dy: st.dy + N.dy * z[1],
+                                 v: Math.max(0, st.v + N.v * z[2]), vp: Math.max(0, st.vp + N.vp * z[3]) });
+}
+let PJ_MEMO = new Map();
+function pjointFor(sc, p, vpMeas, fast) {
+  if (!p.collision) return 0;
+  if (!INJ.ready) return null;
+  const P = injuryParamsFromUI(), vPed = P.pedMode === "fixed" ? FIXED_PED_KMH : vpMeas * 3.6;
+  const off = P.offContact ? p.contact[1] : P.offset, v = p.vImp * 3.6;
+  if (fast && !P.offContact) return riskInterp(riskTable(P, vPed, off), v);
+  const key = `${v.toFixed(10)}|${vPed}|${off.toFixed(10)}`;
+  if (!PJ_MEMO.has(key)) PJ_MEMO.set(key, injuryPredict(v, vPed, P, off).pjoint);
+  return PJ_MEMO.get(key);
+}
+const lastFrame = (res) => Math.max(0, Math.ceil(((res.collision ? res.tHit : res.tEnd) - 1e-9) / FRAME_DT) - 1);
+const frameIndex = (res, t) => Math.min(Math.floor(t / FRAME_DT + 1e-9), lastFrame(res));
+function predictAt(res, k, fast) {
+  const sc = res.sc, t = k * FRAME_DT, st = frameState(res, t), ms = measure(st, k, noiseCfg());
+  const p = predictFromState(sc, ms);
+  let pj = pjointFor(sc, p, ms.vp, fast);
+  // the fast curve is within ~0.004 of the exact model; re-evaluate exactly near a band boundary so every flag is exact
+  if (fast && pj != null && p.collision) { const T = riskThr(); if (Math.abs(pj - T.mod) < 0.02 || Math.abs(pj - T.high) < 0.02) pj = pjointFor(sc, p, ms.vp, false); }
+  return { k, t, st, ms, p, pj, flag: flagOf(p.collision, pj) };
+}
+let FLAG_CACHE = { res: null, k: -1, d: null };
+function flagAtFrame(res, t) {   // one prediction per frame, shared by the scene, close-up and strip
+  const k = frameIndex(res, t);
+  if (FLAG_CACHE.res === res && FLAG_CACHE.k === k) return FLAG_CACHE.d;
+  const d = predictAt(res, k, false);
+  FLAG_CACHE = { res, k, d };
+  return d;
+}
+const trueFlag = (res) => flagOf(res.collision, res.collision ? (res.injury ? res.injury.pjoint : null) : 0);
+const aebPhase = (st, sc) => !sc.aeb ? "AEB off" : st.cmdAt != null ? (st.t >= st.cmdAt + sc.brakeDelay ? "AEB braking" : "AEB commanded")
+  : st.ttcAt != null ? "TTC low, waiting for sight" : "AEB armed";
+const decOn = () => $("dec_on").checked;
+
+function computeDecisions(res) {
+  PJ_MEMO = new Map(); FLAG_CACHE = { res: null, k: -1, d: null };
+  if (!decOn()) return;
+  const kMax = lastFrame(res), D = { t: [], pj: [], flag: [], tLast: res.collision ? res.tHit : res.tEnd };
+  for (let k = 0; k <= kMax; k++) {
+    const d = predictAt(res, k, true);
+    D.t.push(d.t); D.pj.push(d.pj); D.flag.push(d.flag);
+  }
+  const gFlag = trueFlag(res), n = D.t.length, N = noiseCfg();
+  const counts = { none: 0, low: 0, mod: 0, high: 0 };
+  D.flag.forEach((f) => { if (f) counts[f]++; });
+  D.agree = counts[gFlag] || 0; D.gFlag = gFlag;
+  res.dec = D;
+  const share = ["none", "low", "mod", "high"].filter((f) => counts[f]).map((f) => `${FLAG_SHORT[f].toLowerCase()} ${(100 * counts[f] / n).toFixed(0)} %`).join(", ");
+  $("dec_note").innerHTML = !INJ.ready ? "Injury model loading…" : !N.on
+    ? `Noise is off. Each of the ${n} frames predicts from the true state, so the flag is the same at every frame: <b>${FLAG_TXT[gFlag].toLowerCase()}</b>.`
+    : `${n} frames, each predicting from a noisy measurement (seed ${N.seed}). The noise-free flag is <b>${FLAG_TXT[gFlag].toLowerCase()}</b>; ` +
+      `${n - D.agree} of ${n} frames (${(100 * (n - D.agree) / n).toFixed(0)} %) show a different flag. Share of frames: ${share}.`;
+}
+
+function updateDecisionBar(res, t) {
+  if (!decOn()) return;
+  const sc = res.sc, after = res.collision && t >= res.tHit, d = flagAtFrame(res, t), st = d.st, ms = d.ms, p = d.p;
+  const N = noiseCfg(), dl = (a, b, f, u) => (N.on ? ` <span class="d">(${a - b >= 0 ? "+" : "−"}${Math.abs(a - b).toFixed(f)})</span>` : "");
+  $("dec_true").innerHTML =
+    `dx <b>${st.dx.toFixed(2)}</b> m · dy <b>${st.dy.toFixed(2)}</b> m<br>` +
+    `v_ego <b>${(st.v * 3.6).toFixed(1)}</b> km/h · v_ped <b>${st.vp.toFixed(2)}</b> m/s<br>` +
+    `${aebPhase(st, sc)} · frame ${(d.t * 1000).toFixed(0)} ms`;
+  $("dec_state").innerHTML = !N.on ? "no noise: measured = true" :
+    `dx <b>${ms.dx.toFixed(2)}</b>${dl(ms.dx, st.dx, 2)} · dy <b>${ms.dy.toFixed(2)}</b>${dl(ms.dy, st.dy, 2)}<br>` +
+    `v_ego <b>${(ms.v * 3.6).toFixed(1)}</b>${dl(ms.v * 3.6, st.v * 3.6, 1)} · v_ped <b>${ms.vp.toFixed(2)}</b>${dl(ms.vp, st.vp, 2)}<br>` +
+    `TTC thr ${sc.ttcThr} ms · ${sc.gforce.toFixed(2)} g (exact)`;
+  const tr = res.injury;
+  $("dec_pred").innerHTML = (p.collision
+    ? `collision in <b>${p.tHit.toFixed(3)}</b> s at <b>${(p.vImp * 3.6).toFixed(2)}</b> km/h · pjoint <b>${d.pj == null ? "…" : pct(d.pj) + " %"}</b>`
+    : "<b>no collision</b> predicted · pjoint 0") +
+    `<br><span class="truth">true outcome: ${res.collision ? `${(res.vImp * 3.6).toFixed(2)} km/h · pjoint ${tr ? pct(tr.pjoint) + " %" : "…"}` : "no collision"}</span>` +
+    (after ? `<br><span class="truth">prediction window closed at impact</span>` : "");
+  flagPill($("dec_pill"), d.flag);
+  $("dec_rw").textContent = d.flag == null ? "" : d.flag === "none" ? "green flag" : bandText(d.pj);
+  const gf = trueFlag(res);
+  $("dec_truth").textContent = gf ? `true: ${FLAG_SHORT[gf].toLowerCase()}` : "";
+}
+
+// flag on a pole above the ego, in the scene: what the car believes (measured state only)
+function drawRiskFlag(ctx, V, res, t, W, H) {
+  if (!decOn()) return;
+  const d = flagAtFrame(res, t);
+  if (!d.flag) return;
+  const sc = res.sc, s = res.state(t), ax = V.X(s.ex + 0.4), ay = V.Y(sc.egoW / 2);
+  if (ax < -40 || ax > W + 40) return;
+  const col = SCENE_FLAG[d.flag], poleH = 30, fw = 24, fh = 15, top = ay - poleH;
+  ctx.strokeStyle = "#e8ecf0"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax, top); ctx.stroke();
+  ctx.fillStyle = "#e8ecf0"; ctx.beginPath(); ctx.arc(ax, top, 2.5, 0, 7); ctx.fill();
+  const wave = Math.sin(t * 9) * 2;
+  ctx.beginPath(); ctx.moveTo(ax, top + 1);
+  ctx.quadraticCurveTo(ax + fw / 2, top + 1 - 3 + wave, ax + fw, top + 2);
+  ctx.lineTo(ax + fw, top + fh);
+  ctx.quadraticCurveTo(ax + fw / 2, top + fh - 3 + wave, ax, top + fh);
+  ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1; ctx.stroke();
+  const label = d.flag === "none" ? "NO COLLISION PREDICTED" : `${FLAG_SHORT[d.flag]} · pjoint ${pct(d.pj)} %`;
+  ctx.font = `600 12px ${TH.fMono}`;
+  const tw = ctx.measureText(label).width, lx = Math.min(ax + fw + 8, W - tw - 22), ly = top - 2;
+  roundRect(ctx, lx, ly, tw + 14, 20, 5); ctx.fillStyle = "rgba(10,12,15,0.85)"; ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = col; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(label, lx + 7, ly + 10);
+}
+
+function drawDecisionTimeline(res, t) {
+  if (!decOn() || !res.dec) return;
+  const cv = $("c_dec"), { ctx, W, H } = fitCanvas(cv), D = res.dec, t1 = res.tEnd, T = riskThr();
+  const m = { l: 46, r: 10, t: 22, b: 26 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const X = (x) => m.l + x / t1 * pw, Y = (y) => m.t + (1 - Math.min(Math.max(y, 0), 1)) * ph;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = `600 13px ${TH.fDisp}`; ctx.fillStyle = TH.ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText("Risk flag at each frame · pjoint predicted from the measured state", m.l, 14);
+  for (let i = 0; i < D.t.length; i++) {
+    if (!D.flag[i]) continue;
+    ctx.fillStyle = TH.fl[D.flag[i]]; ctx.globalAlpha = 0.24;
+    ctx.fillRect(X(D.t[i]), m.t, Math.max(1, X(D.t[i] + FRAME_DT) - X(D.t[i])), ph);
+  }
+  ctx.globalAlpha = 1;
+  if (D.tLast < t1) {
+    ctx.fillStyle = TH.grid; ctx.fillRect(X(D.tLast), m.t, X(t1) - X(D.tLast), ph);
+    ctx.fillStyle = TH.muted; ctx.font = `11px ${TH.fMono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    if (res.collision && X(t1) - X(D.tLast) > 90) ctx.fillText("after impact", (X(D.tLast) + X(t1)) / 2, m.t + ph / 2);
+  }
+  ctx.font = `11px ${TH.fMono}`; ctx.fillStyle = TH.muted; ctx.strokeStyle = TH.grid; ctx.lineWidth = 1;
+  for (const v of [0, 0.5, 1]) {
+    ctx.beginPath(); ctx.moveTo(m.l, Y(v)); ctx.lineTo(W - m.r, Y(v)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(v.toFixed(1), m.l - 6, Y(v));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of niceTicks(0, t1, 5)) ctx.fillText(v + " s", X(v), H - m.b + 6);
+  for (const [y, c, lab] of [[T.mod, TH.fl.mod, "moderate"], [T.high, TH.fl.high, "high"]]) {
+    ctx.strokeStyle = c; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(m.l, Y(y)); ctx.lineTo(W - m.r, Y(y)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = c; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(`${lab} ${y.toFixed(2)}`, W - m.r - 2, Y(y) - 2);
+  }
+  // true (noise-free) pjoint for reference
+  const tp = res.collision ? (res.injury ? res.injury.pjoint : null) : 0;
+  if (tp != null) {
+    ctx.strokeStyle = TH.ink; ctx.globalAlpha = 0.55; ctx.setLineDash([2, 3]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(m.l, Y(tp)); ctx.lineTo(X(D.tLast), Y(tp)); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.fillStyle = TH.muted; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.fillText("true", m.l + 4, Y(tp) - 2);
+  }
+  ctx.beginPath(); let started = false;
+  D.t.forEach((x, i) => { if (D.pj[i] == null) return; const px = X(x + FRAME_DT / 2), py = Y(D.pj[i]); if (started) ctx.lineTo(px, py); else ctx.moveTo(px, py); started = true; });
+  ctx.strokeStyle = TH.ego; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.strokeStyle = TH.ink; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(X(t), m.t); ctx.lineTo(X(t), H - m.b); ctx.stroke(); ctx.globalAlpha = 1;
+}
+
+function setDecisionsVisible() {
+  const on = decOn();
+  $("decbar").hidden = !on; $("decwrap").hidden = !on;
+  if (on && RES) computeDecisions(RES);
+  drawAll();
+}
 
 // --------------------------------------------------------------- readouts ----
 const ms = (t) => (t * 1000).toFixed(0);
@@ -1311,7 +1656,9 @@ function updateReadouts(res) {
       : res.collision ? "contact before the brake command" : "TTC threshold never reached";
   }
   $("r_vis").innerHTML = res.tVis == null ? "—" : `${ms(res.tVis)}<small>ms</small>`;
-  const rule = `windshield ≥ ${Math.round(sc.th1 * 100)} %` + (sc.cam4 ? `<br>and bumper ≥ ${Math.round(sc.th4 * 100)} %` : "");
+  const ac = activeCams(sc);
+  const rule = !ac.length ? "no camera selected" :
+    ac.map((c) => `${c.name.toLowerCase()} ≥ ${Math.round(sc.camTh[c.id] * 100)} %`).join(`<br>${sc.seenRule === "all" ? "and" : "or"} `);
   $("r_vis_d").innerHTML = res.tVis == null ? `never seen<br>${rule}` : `${rule}` + (sc.sensing ? "" : "<br>(not used by AEB)");
 }
 
@@ -1324,9 +1671,12 @@ function syncUI() {
     n.min = r.min; n.max = r.max; n.step = r.step; n.disabled = r.disabled;
     if (document.activeElement !== n) n.value = (+r.value).toFixed(decimals(r.step));
   });
+  ["nz_dx", "nz_dy", "nz_v", "nz_vp"].forEach((id) => { $(id).disabled = !$("nz_on").checked; $("n_" + id).disabled = !$("nz_on").checked; });
   const sense = $("mode_sense").checked;
   $("sensebox").classList.toggle("off", !sense);
-  $("th4").disabled = !$("cam4").checked; $("n_th4").disabled = !$("cam4").checked;
+  [["cam_ws", "th1"], ["cam4", "th4"], ["cam_fl", "th_fl"], ["cam_fr", "th_fr"]].forEach(([c, r]) => {
+    $(r).disabled = !$(c).checked; $("n_" + r).disabled = !$(c).checked;
+  });
   const g = +$("g").value, v0 = +$("v").value / 3.6;
   $("h_g").textContent = `${(g * G).toFixed(2)} m/s² · stopping distance from ${(+$("v").value).toFixed(0)} km/h: ${(v0 * v0 / (2 * g * G)).toFixed(1)} m`;
   if (!$("i_offc").checked) $("h_i_off").textContent = "Lateral impact location on the vehicle front.";
@@ -1343,7 +1693,7 @@ RANGES().forEach((r) => {
 });
 
 // tabs
-const TABS = ["scn", "aeb", "ped", "geo"];
+const TABS = ["scn", "aeb", "air", "ped", "geo"];
 function showTab(k) {
   TABS.forEach((t) => { $("t_" + t).setAttribute("aria-selected", String(t === k)); $("tab-" + t).hidden = t !== k; });
   try { localStorage.setItem("occl_tab", k); } catch (e) { /* storage unavailable */ }
@@ -1365,6 +1715,7 @@ function recompute(restart = true) {
   RES = solve(sc);
   if (restart) simT = 0; else simT = Math.min(simT, RES.tEnd);
   updateReadouts(RES);
+  computeDecisions(RES);
   clearTimeout(sweepTimer);
   sweepTimer = setTimeout(() => { computeSweep(sc); drawSweep(sc); }, 120);
   drawAll();
@@ -1376,12 +1727,14 @@ function drawAll() {
   drawZoom(RES, simT, kMain);
   drawTrace($("c_speed"), RES, simT, [{ key: "v", col: TH.ego, fill: true }], "Ego speed [km/h]", 0, Math.max(10, sc.vkmh * 1.1));
   drawTrace($("c_ttc"), RES, simT, [{ key: "ttc", col: TH.ego, fill: true }], "TTC [ms]", 0, Math.max(3000, sc.ttcThr * 1.5), [{ y: sc.ttcThr, col: TH.accent }]);
-  const refs = [{ y: sc.th1 * 100, col: "#22d3ee" }]; if (sc.cam4) refs.push({ y: sc.th4 * 100, col: "#f472b6" });
-  drawTrace($("c_vis"), RES, simT, [{ key: "v1", col: "#0ea5c6" }, { key: "v4", col: "#e0569f", dash: [5, 4] }],
-            "Visible fraction [%] · windshield / bumper", 0, 100, refs);
+  const ac = activeCams(sc);
+  drawTrace($("c_vis"), RES, simT, ac.map((c) => ({ key: "c_" + c.id, col: c.col, dash: c.dash })),
+            `Visible fraction [%] · ${ac.length ? ac.map((c) => c.short).join(" / ") : "no camera"}`, 0, 100,
+            ac.map((c) => ({ y: sc.camTh[c.id] * 100, col: c.col })));
   $("scrub").value = Math.round(simT / RES.tEnd * 1000);
   $("clock").textContent = `${(simT * 1000).toFixed(0)} ms`;
   $("jump").disabled = !RES.collision;
+  if (decOn()) { updateDecisionBar(RES, simT); drawDecisionTimeline(RES, simT); }
 }
 function frame(ts) {
   if (last == null) last = ts;
@@ -1398,8 +1751,9 @@ function setPlaying(p) { playing = p; $("play").textContent = p ? "Pause" : "Pla
 // defaults + presets
 const DEF = {
   scn: { v: 50, w: 1.6, pd: 0, d: 30, bo: 4 },
-  aeb: { aeb: true, mode_ttc: true, mode_sense: false, ttc: 1000, th1: 0.25, cam4: true, th4: 0.7, pdl: 0, g: 0.7, bd: 0, gate: false },
-  ped: { i_sexF: true, i_sexM: false, i_h: 1.65, i_bmi: 27.13, i_age: 30, i_ori: 0, i_off: 0, i_offc: false, i_vpm: "fixed", i_vt: "SUV", i_st: 0.956, i_eta: 0.2 },
+  aeb: { aeb: true, mode_ttc: true, mode_sense: false, ttc: 1000, rule_all: true, rule_any: false, cam_ws: true, th1: 0.25, cam4: true, th4: 0.7, cam_fl: false, th_fl: 0.5, cam_fr: false, th_fr: 0.5, pdl: 0, g: 0.7, bd: 0, gate: false },
+  air: { i_eta: 0.2, i_high: 0.5, nz_on: true, nz_dx: 0.3, nz_dy: 0.2, nz_v: 0.5, nz_vp: 0.2, nz_seed: 1 },
+  ped: { i_sexF: true, i_sexM: false, i_h: 1.65, i_bmi: 27.13, i_age: 30, i_ori: 0, i_off: 0, i_offc: false, i_vpm: "fixed", i_vt: "SUV", i_st: 0.956 },
   geo: { el: 5.2, ew: 2.0, pr: 0.25, bl: 5.2, bw: 2.6 },
 };
 function applyValues(o) {
@@ -1426,13 +1780,13 @@ const onInjuryInput = () => {
   cancelAnimationFrame(injFrame);
   injFrame = requestAnimationFrame(() => {
     if (!RES) return;
-    syncUI(); updateInjury(RES); drawAll();
+    syncUI(); updateInjury(RES); renderFlagLegend(); computeDecisions(RES); drawAll();
     if ($("sweepColor").value === "risk") drawSweep(scenarioFromUI());
   });
 };
 document.querySelectorAll(".rail input, .rail select").forEach((el) => {
   if (el.type === "number") return;
-  const injury = !!el.closest("#tab-ped");
+  const injury = !!(el.closest("#tab-ped") || el.closest("#tab-air"));
   el.addEventListener(el.type === "range" ? "input" : "change", () => {
     if (injury) onInjuryInput(); else { markPreset(-1); recompute(false); }
   });
@@ -1440,12 +1794,16 @@ document.querySelectorAll(".rail input, .rail select").forEach((el) => {
 $("resetTab").addEventListener("click", () => {
   const k = TABS.find((t) => $("t_" + t).getAttribute("aria-selected") === "true");
   applyValues(DEF[k]);
-  if (k === "ped") onInjuryInput(); else recompute();
+  if (k === "ped" || k === "air") onInjuryInput(); else recompute();
 });
 $("resetAll").addEventListener("click", () => {
-  applyValues({ ...DEF.scn, ...DEF.aeb, ...DEF.ped, ...DEF.geo }); markPreset(0); recompute();
+  applyValues({ ...DEF.scn, ...DEF.aeb, ...DEF.air, ...DEF.ped, ...DEF.geo }); markPreset(0); renderFlagLegend(); recompute();
 });
 $("play").addEventListener("click", () => setPlaying(!playing));
+$("dec_on").addEventListener("change", setDecisionsVisible);
+$("nz_seed").addEventListener("change", () => onInjuryInput());
+$("nz_new").addEventListener("click", () => { $("nz_seed").value = 1 + Math.floor(Math.random() * 99999); onInjuryInput(); });
+renderFlagLegend();
 $("restart").addEventListener("click", () => { simT = 0; drawAll(); });
 $("jump").addEventListener("click", () => { if (RES && RES.collision) { setPlaying(false); simT = Math.min(RES.tEnd, RES.tHit + 0.02); drawAll(); } });
 $("scrub").addEventListener("input", () => { setPlaying(false); simT = +$("scrub").value / 1000 * RES.tEnd; drawAll(); });

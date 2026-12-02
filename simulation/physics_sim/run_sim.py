@@ -22,7 +22,7 @@ from dataclasses import asdict
 
 from .scenario import Scenario
 from .engine import simulate
-from .predictor import predict
+from .predictor import predict, state_at, predict_risk_flag, MeasurementNoise, measured_state, FRAME_DT
 from .injury import InjuryParams, assess
 
 
@@ -36,6 +36,12 @@ def build_parser():
     ap.add_argument("--sensing", action="store_true",
                     help="AEB requires the pedestrian to be seen (line of sight past the bus)")
     ap.add_argument("--no_cam4", action="store_true", help="disable the bumper camera")
+    ap.add_argument("--cams", default="windshield,bumper",
+                    help="cameras used for sensing, comma list of windshield,bumper,front_left,front_right")
+    ap.add_argument("--th_fl", type=float, default=d.cam_fl_vis_threshold, help="front-left camera threshold")
+    ap.add_argument("--th_fr", type=float, default=d.cam_fr_vis_threshold, help="front-right camera threshold")
+    ap.add_argument("--seen_rule", choices=["all", "any"], default=d.seen_rule,
+                    help="pedestrian counts as seen when all / any selected cameras meet their thresholds")
     ap.add_argument("--brake_flag", type=int, default=d.brake_flag)
     ap.add_argument("--corridor_gate", action="store_true", help="enable ref's in_corridor trigger gate")
     ap.add_argument("--ego_length", type=float, default=d.ego.length)
@@ -58,8 +64,14 @@ def build_parser():
     ap.add_argument("--ped_speed_mode", choices=["fixed", "scenario"], default=ip.ped_speed_mode,
                     help="pedestrian speed fed to the injury model: fixed (--fixed_ped_speed) or the simulated one")
     ap.add_argument("--fixed_ped_speed", type=float, default=ip.fixed_ped_speed)
-    ap.add_argument("--eta", type=float, default=ip.eta, help="high-risk threshold on pjoint")
+    ap.add_argument("--eta", type=float, default=ip.eta, help="moderate-risk band starts at this pjoint")
+    ap.add_argument("--high", type=float, default=ip.high, help="high-risk band starts at this pjoint")
     ap.add_argument("--no_injury", action="store_true", help="skip the injury model")
+    ap.add_argument("--decisions", type=float, nargs="?", const=0.1, default=None, metavar="DT",
+                    help="per-frame risk flags every DT s (default 0.1): print a table and write risk_flags.csv")
+    ap.add_argument("--noise", type=float, nargs=4, default=None, metavar=("DX", "DY", "VEGO_KMH", "VPED"),
+                    help="1-sigma measurement noise on dx [m], dy [m], ego speed [km/h], pedestrian speed [m/s]")
+    ap.add_argument("--seed", type=int, default=1, help="noise seed (one draw per 10 ms frame)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--gif", action="store_true")
     ap.add_argument("--no_plot", action="store_true")
@@ -71,7 +83,13 @@ def scenario_from_args(a) -> Scenario:
         "velocityv", "velocitww", "actor_distance", "bus_offset", "ped_lateral", "bus_lateral",
         "ped_start_delay", "ttc_threshold", "gforce", "brake_delay_ms", "brake_flag", "corridor_gate",
         "sim_time", "dt", "sensing", "cam1_vis_threshold", "cam4_vis_threshold", "perception_delay_ms")})
-    sc.use_cam4 = not a.no_cam4
+    cams = {c.strip() for c in a.cams.split(",") if c.strip()}
+    bad = cams - {"windshield", "bumper", "front_left", "front_right"}
+    if bad:
+        raise SystemExit(f"unknown camera(s): {', '.join(sorted(bad))}")
+    sc.use_cam1, sc.use_cam4 = "windshield" in cams, "bumper" in cams and not a.no_cam4
+    sc.use_cam_fl, sc.use_cam_fr = "front_left" in cams, "front_right" in cams
+    sc.cam_fl_vis_threshold, sc.cam_fr_vis_threshold, sc.seen_rule = a.th_fl, a.th_fr, a.seen_rule
     sc.ego.length, sc.ego.width = a.ego_length, a.ego_width
     sc.ped.radius = a.ped_radius
     sc.bus.length, sc.bus.width = a.bus_length, a.bus_width
@@ -92,7 +110,7 @@ def main():
     if not a.no_injury:
         ip = InjuryParams(height=a.height, sex=a.sex, bmi=a.bmi, age=a.age, vtype=a.vtype, vstiffness=a.vstiffness,
                           orientation=a.orientation, offset=a.offset, offset_from_contact=a.offset_from_contact,
-                          ped_speed_mode=a.ped_speed_mode, fixed_ped_speed=a.fixed_ped_speed, eta=a.eta)
+                          ped_speed_mode=a.ped_speed_mode, fixed_ped_speed=a.fixed_ped_speed, eta=a.eta, high=a.high)
         injury["simulation"] = assess(sc, res.collision, res.impact_speed_ms, res.contact_point, res.contact_face, ip)
         injury["prediction"] = assess(sc, pred.collision, pred.impact_speed_ms, pred.contact_point, pred.contact_face, ip)
         r = injury["prediction"]
@@ -102,10 +120,10 @@ def main():
                 note += f"  [outside GP training range: {', '.join(r['out_of_domain'])}]"
             if r["frontal_model_caveat"]:
                 note += f"  [{r['contact_face']} contact: model assumes a frontal impact]"
-            print(f"injury risk  pjoint={r['pjoint']:.4f} ({'HIGH' if r['high_risk'] else 'low'} at eta={ip.eta})"
+            print(f"injury risk  pjoint={r['pjoint']:.4f} ({r['flag'].upper()} risk; bands {ip.eta:g}/{ip.high:g})"
                   f"  head={r['head']:.3f} chest={r['chest']:.3f} femur={r['femur']:.3f} tibia={r['tibia']:.3f}{note}")
         else:
-            print("injury risk  0 (no collision)")
+            print("injury risk  0 (no collision, green flag)")
 
     tag = (f"v{sc.velocityv:g}_w{sc.velocitww:g}_d{sc.actor_distance:g}_ttc{sc.ttc_threshold:g}"
            f"_g{sc.gforce:g}_b{sc.brake_flag}" + ("_sense" if sc.sensing else ""))
@@ -126,6 +144,29 @@ def main():
         save_static(res, os.path.join(out, "scene.png"))
         if a.gif:
             save_gif(res, os.path.join(out, "demo.gif"))
+    if a.decisions is not None and not a.no_injury:
+        t_last = pred.t_hit if pred.collision else sc.sim_time
+        noise = MeasurementNoise(*a.noise, seed=a.seed) if a.noise else None
+        true_flag = injury["prediction"]["flag"]
+        rows, k = [], 0
+        while k * a.decisions < t_last - 1e-9:
+            t = k * a.decisions
+            fk = int(round(t / FRAME_DT))          # noise frame index (10 ms grid)
+            st = measured_state(state_at(sc, t, pred), fk, noise)
+            d = predict_risk_flag(sc, st, ip)
+            phase = ("braking" if st.brake_command_at is not None else "ttc-low" if st.ttc_flag_at is not None else "armed")
+            rows.append(dict(t=t, dx=st.dx, dy=st.dy, v_ego_kmh=st.v_ego * 3.6, v_ped=st.v_ped, aeb=phase,
+                             collision=d["collision"], time_to_impact=d["time_to_impact"], impact_kmh=d["impact_speed_kmh"],
+                             pjoint=d["pjoint"], flag=d["flag"], true_flag=true_flag))
+            k += 1
+        with open(os.path.join(out, "risk_flags.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
+        print(f"risk flags (every {a.decisions:g} s, predicted from each frame's "
+              + (f"MEASURED state, noise {a.noise} seed {a.seed}" if noise else "true state") + f"; true flag: {true_flag}):")
+        print("   t[s]    dx     dy   v_ego  AEB      | predicted outcome          pjoint | flag")
+        for r in rows:
+            o = f"hit in {r['time_to_impact']:.3f} s @ {r['impact_kmh']:5.2f}" if r["collision"] else "no collision"
+            print(f"  {r['t']:5.2f} {r['dx']:6.2f} {r['dy']:6.2f} {r['v_ego_kmh']:6.1f}  {r['aeb']:8s} | {o:26s} {r['pjoint']:.3f} | {r['flag']}")
     print("outputs ->", out)
 
 

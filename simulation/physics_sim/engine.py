@@ -31,7 +31,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict
 
-from .scenario import Scenario, signed_dist_circle_box, visible_fraction, bumper_fraction, is_seen
+from .scenario import Scenario, signed_dist_circle_box, visible_fraction, bumper_fraction, is_seen, camera_fraction, cameras
 
 INF = float("inf")
 
@@ -88,8 +88,8 @@ class SimResult:
             lines.append("AEB trigger  never")
         if self.t_first_visible is not None:
             role = "AEB gate" if s.sensing else "info only"
-            lines.append(f"ped seen     t={self.t_first_visible*1000:8.1f} ms (cam1>={s.cam1_vis_threshold:.2f}"
-                         f"{' and bumper>=%.2f' % s.cam4_vis_threshold if s.use_cam4 else ''}; {role})")
+            rule = f" {s.seen_rule} of: " + ", ".join(f"{c[0]}>={c[3]:.2f}" for c in cameras(s))
+            lines.append(f"ped seen     t={self.t_first_visible*1000:8.1f} ms ({rule}; {role})")
         elif s.sensing:
             lines.append("ped seen     never -> AEB cannot fire")
         if self.collision:
@@ -121,7 +121,7 @@ class Simulator:
         self.t_seen = None
         self.track_seen = sc.sensing or record_visibility
         self.log = {k: [] for k in ("t", "ego_x", "ego_v", "ped_x", "ped_y", "gap_eff",
-                                    "ttc_live", "ttc", "braking", "clearance", "vis", "vis4", "seen")}
+                                    "ttc_live", "ttc", "braking", "clearance", "vis", "vis4", "vis_fl", "vis_fr", "seen")}
 
     # ---- helpers ------------------------------------------------------------
     def gap_eff(self, st):
@@ -239,6 +239,8 @@ class Simulator:
         nan = float("nan")
         L["vis"].append(visible_fraction(sc, st.ego_x, st.ped_x, st.ped_y) if self.record_vis else nan)
         L["vis4"].append(bumper_fraction(sc, st.ego_x, st.ped_x, st.ped_y) if self.record_vis else nan)
+        L["vis_fl"].append(camera_fraction(sc, "front_left", st.ego_x, st.ped_x, st.ped_y) if self.record_vis else nan)
+        L["vis_fr"].append(camera_fraction(sc, "front_right", st.ego_x, st.ped_x, st.ped_y) if self.record_vis else nan)
         L["seen"].append(int(self.t_seen is not None))
 
     def seen_now(self, st: State) -> bool:
